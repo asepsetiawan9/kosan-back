@@ -12,6 +12,8 @@ interface InvoiceRepositoryInterface
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator;
     public function findById(string $id): ?Invoice;
     public function create(array $data, array $items = []): Invoice;
+    public function update(Invoice $invoice, array $data, array $items = []): Invoice;
     public function updateStatus(Invoice $invoice, string $status): Invoice;
+    public function delete(Invoice $invoice): bool;
     public function generateInvoiceNumber(string $period): string;
 }

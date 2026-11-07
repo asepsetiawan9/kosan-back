@@ -6,7 +6,9 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\PaymentPromise;
 use App\Repositories\Contracts\InvoiceRepositoryInterface;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,7 +17,13 @@ class InvoiceRepository implements InvoiceRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Invoice::with(['tenancy.room', 'items']);
+        // Auto-expire overdue active promises
+        PaymentPromise::where('status', 'aktif')
+            ->whereDate('promised_date', '<', Carbon::today())
+            ->whereHas('invoice', fn ($q) => $q->where('status', '!=', 'lunas'))
+            ->update(['status' => 'diingkari']);
+
+        $query = Invoice::with(['tenancy.room.owner', 'items', 'activePromise', 'paymentPromises']);
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -34,12 +42,18 @@ class InvoiceRepository implements InvoiceRepositoryInterface
 
     public function findById(string $id): ?Invoice
     {
-        return Invoice::with(['tenancy.room', 'items'])->find($id);
+        return Invoice::with(['tenancy.room.owner', 'items', 'activePromise', 'paymentPromises'])->find($id);
     }
 
     public function create(array $data, array $items = []): Invoice
     {
         return DB::transaction(function () use ($data, $items) {
+            if (!empty($data['due_date'])) {
+                $baseDue = Carbon::parse($data['due_date']);
+                $data['due_date_2'] = $data['due_date_2'] ?? $baseDue->copy()->addDays(3)->toDateString();
+                $data['due_date_3'] = $data['due_date_3'] ?? $baseDue->copy()->addDays(7)->toDateString();
+            }
+
             $invoice = Invoice::create($data);
 
             foreach ($items as $item) {
@@ -51,7 +65,28 @@ class InvoiceRepository implements InvoiceRepositoryInterface
                 ]);
             }
 
-            return $invoice->fresh(['items', 'tenancy']);
+            return $invoice->fresh(['items', 'tenancy.room.owner', 'activePromise', 'paymentPromises']);
+        });
+    }
+
+    public function update(Invoice $invoice, array $data, array $items = []): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $data, $items) {
+            $invoice->update($data);
+
+            if (!empty($items)) {
+                $invoice->items()->delete();
+                foreach ($items as $item) {
+                    InvoiceItem::create([
+                        'invoice_id' => $invoice->id,
+                        'description' => $item['description'],
+                        'amount' => $item['amount'],
+                        'item_type' => $item['item_type'] ?? 'sewa',
+                    ]);
+                }
+            }
+
+            return $invoice->fresh(['items', 'tenancy.room.owner', 'activePromise', 'paymentPromises']);
         });
     }
 
@@ -60,16 +95,22 @@ class InvoiceRepository implements InvoiceRepositoryInterface
         $data = ['status' => $status];
         if ($status === 'lunas') {
             $data['paid_amount'] = $invoice->total_amount;
+            $invoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
         }
 
         $invoice->update($data);
-        return $invoice->fresh(['items', 'tenancy']);
+        return $invoice->fresh(['items', 'tenancy.room.owner', 'activePromise', 'paymentPromises']);
+    }
+
+    public function delete(Invoice $invoice): bool
+    {
+        return (bool) $invoice->delete();
     }
 
     public function generateInvoiceNumber(string $period): string
     {
         $cleanedPeriod = str_replace('-', '', $period);
-        $count = Invoice::where('period', $period)->count() + 1;
+        $count = Invoice::withTrashed()->where('period', $period)->count() + 1;
         $random = strtoupper(Str::random(3));
         return sprintf("INV-%s-%04d-%s", $cleanedPeriod, $count, $random);
     }

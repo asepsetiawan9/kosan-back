@@ -13,5 +13,6 @@ interface TenancyRepositoryInterface
     public function findById(string $id): ?Tenancy;
     public function create(array $data): Tenancy;
     public function update(Tenancy $tenancy, array $data): Tenancy;
+    public function delete(Tenancy $tenancy): bool;
     public function hasActiveTenancy(string $roomId): bool;
 }

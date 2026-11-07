@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreInvoiceRequest;
+use App\Http\Requests\UpdateInvoiceRequest;
 use App\Http\Requests\UpdateInvoiceStatusRequest;
 use App\Http\Resources\InvoiceResource;
 use App\Services\InvoiceService;
@@ -46,6 +47,16 @@ class InvoiceController extends Controller
         ]);
     }
 
+    public function update(UpdateInvoiceRequest $request, string $id): JsonResponse
+    {
+        $invoice = $this->invoiceService->updateInvoice($id, $request->validated());
+
+        return response()->json([
+            'message' => 'Tagihan berhasil diperbarui.',
+            'data' => new InvoiceResource($invoice),
+        ]);
+    }
+
     public function updateStatus(UpdateInvoiceStatusRequest $request, string $id): JsonResponse
     {
         $invoice = $this->invoiceService->updateStatus($id, $request->validated('status'));
@@ -53,6 +64,15 @@ class InvoiceController extends Controller
         return response()->json([
             'message' => 'Status tagihan berhasil diperbarui.',
             'data' => new InvoiceResource($invoice),
+        ]);
+    }
+
+    public function destroy(string $id): JsonResponse
+    {
+        $this->invoiceService->deleteInvoice($id);
+
+        return response()->json([
+            'message' => 'Tagihan berhasil dihapus.',
         ]);
     }
 }

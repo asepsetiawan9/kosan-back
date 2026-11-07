@@ -14,6 +14,7 @@ class RoomResource extends JsonResource
         return [
             'id' => $this->id,
             'property_id' => $this->property_id,
+            'owner_id' => $this->owner_id,
             'property' => $this->whenLoaded('property', function () {
                 return $this->property ? [
                     'id' => $this->property->id,
@@ -21,6 +22,14 @@ class RoomResource extends JsonResource
                     'address' => $this->property->address,
                     'city' => $this->property->city,
                     'google_maps_url' => $this->property->google_maps_url,
+                ] : null;
+            }),
+            'owner' => $this->whenLoaded('owner', function () {
+                return $this->owner ? [
+                    'id' => $this->owner->id,
+                    'name' => $this->owner->name,
+                    'phone' => $this->owner->phone,
+                    'email' => $this->owner->email,
                 ] : null;
             }),
             'room_number' => $this->room_number,

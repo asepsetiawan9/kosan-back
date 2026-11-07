@@ -35,6 +35,7 @@ class PublicPropertyResource extends JsonResource
             'latitude' => $this->latitude ? (float) $this->latitude : null,
             'longitude' => $this->longitude ? (float) $this->longitude : null,
             'google_maps_url' => $this->google_maps_url,
+            'tiktok_url' => $this->tiktok_url,
             'total_rooms' => $this->total_rooms,
             'available_rooms' => $this->available_rooms,
             'min_price' => $this->min_price,

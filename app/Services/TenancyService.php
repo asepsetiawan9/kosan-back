@@ -140,4 +140,17 @@ class TenancyService
             return $updatedTenancy->fresh(['room', 'invoices']);
         });
     }
+
+    public function deleteTenancy(string $id): bool
+    {
+        $tenancy = $this->getTenancyById($id);
+
+        if ($tenancy->status === 'aktif') {
+            throw ValidationException::withMessages([
+                'tenancy' => ['Data penyewa yang masih berstatus aktif tidak dapat dihapus. Lakukan checkout terlebih dahulu.'],
+            ]);
+        }
+
+        return $this->tenancyRepository->delete($tenancy);
+    }
 }

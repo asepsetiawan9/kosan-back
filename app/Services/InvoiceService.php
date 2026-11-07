@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Repositories\Contracts\InvoiceRepositoryInterface;
 use App\Repositories\Contracts\TenancyRepositoryInterface;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 
@@ -51,6 +52,10 @@ class InvoiceService
         $period = $data['period'];
         $invoiceNumber = $this->invoiceRepository->generateInvoiceNumber($period);
 
+        $baseDue = Carbon::parse($data['due_date']);
+        $dueDate2 = $data['due_date_2'] ?? $baseDue->copy()->addDays(3)->toDateString();
+        $dueDate3 = $data['due_date_3'] ?? Carbon::parse($dueDate2)->addDays(4)->toDateString();
+
         $invoiceData = [
             'tenancy_id' => $tenancy->id,
             'invoice_number' => $invoiceNumber,
@@ -59,9 +64,47 @@ class InvoiceService
             'paid_amount' => 0,
             'status' => 'belum_bayar',
             'due_date' => $data['due_date'],
+            'due_date_2' => $dueDate2,
+            'due_date_3' => $dueDate3,
         ];
 
         return $this->invoiceRepository->create($invoiceData, $items);
+    }
+
+    public function updateInvoice(string $id, array $data): Invoice
+    {
+        $invoice = $this->getInvoiceById($id);
+
+        if ($invoice->status === 'lunas') {
+            throw ValidationException::withMessages([
+                'invoice' => ['Tagihan yang sudah berstatus Lunas tidak dapat diedit.'],
+            ]);
+        }
+
+        $items = $data['items'] ?? [];
+        if (empty($items)) {
+            throw ValidationException::withMessages(['items' => ['Tagihan wajib memiliki minimal 1 rincian item.']]);
+        }
+
+        $totalAmount = 0.0;
+        foreach ($items as $item) {
+            $totalAmount += (float) $item['amount'];
+        }
+
+        $dueDate1 = $data['due_date'] ?? $invoice->due_date?->format('Y-m-d');
+        $baseDue = Carbon::parse($dueDate1);
+        $dueDate2 = $data['due_date_2'] ?? $invoice->due_date_2?->format('Y-m-d') ?? $baseDue->copy()->addDays(3)->toDateString();
+        $dueDate3 = $data['due_date_3'] ?? $invoice->due_date_3?->format('Y-m-d') ?? Carbon::parse($dueDate2)->addDays(4)->toDateString();
+
+        $updateData = [
+            'period' => $data['period'] ?? $invoice->period,
+            'total_amount' => $totalAmount,
+            'due_date' => $dueDate1,
+            'due_date_2' => $dueDate2,
+            'due_date_3' => $dueDate3,
+        ];
+
+        return $this->invoiceRepository->update($invoice, $updateData, $items);
     }
 
     public function updateStatus(string $id, string $status): Invoice
@@ -82,5 +125,18 @@ class InvoiceService
         }
 
         return $this->invoiceRepository->updateStatus($invoice, $status);
+    }
+
+    public function deleteInvoice(string $id): bool
+    {
+        $invoice = $this->getInvoiceById($id);
+
+        if ($invoice->status === 'lunas' || (float) $invoice->paid_amount > 0) {
+            throw ValidationException::withMessages([
+                'invoice' => ['Tagihan yang sudah lunas atau memiliki riwayat pembayaran tidak dapat dihapus.'],
+            ]);
+        }
+
+        return $this->invoiceRepository->delete($invoice);
     }
 }

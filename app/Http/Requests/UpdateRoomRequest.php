@@ -20,6 +20,7 @@ class UpdateRoomRequest extends FormRequest
 
         return [
             'property_id' => ['nullable', 'uuid', 'exists:properties,id'],
+            'owner_id' => ['nullable', 'uuid', 'exists:owners,id'],
             'room_number' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('rooms', 'room_number')->ignore($roomId)],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'type' => ['sometimes', 'required', 'in:standar,deluxe,vip,paviliun'],

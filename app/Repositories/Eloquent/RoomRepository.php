@@ -15,10 +15,14 @@ class RoomRepository implements RoomRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Room::with(['images', 'facilities', 'activeTenancy', 'property']);
+        $query = Room::with(['images', 'facilities', 'activeTenancy', 'property', 'owner']);
 
         if (!empty($filters['property_id'])) {
             $query->where('property_id', $filters['property_id']);
+        }
+
+        if (!empty($filters['owner_id'])) {
+            $query->where('owner_id', $filters['owner_id']);
         }
 
         if (!empty($filters['status'])) {
@@ -43,12 +47,12 @@ class RoomRepository implements RoomRepositoryInterface
 
     public function allAvailable(): Collection
     {
-        return Room::with('property')->where('status', 'kosong')->orderBy('room_number')->get();
+        return Room::with(['property', 'owner'])->where('status', 'kosong')->orderBy('room_number')->get();
     }
 
     public function findById(string $id): ?Room
     {
-        return Room::with(['images', 'facilities', 'activeTenancy.invoices', 'property'])->find($id);
+        return Room::with(['images', 'facilities', 'activeTenancy.invoices', 'property', 'owner'])->find($id);
     }
 
     public function create(array $data): Room
@@ -59,20 +63,12 @@ class RoomRepository implements RoomRepositoryInterface
     public function update(Room $room, array $data): Room
     {
         $room->update($data);
-        return $room->fresh(['images', 'facilities']);
+        return $room->fresh(['images', 'facilities', 'property', 'owner', 'activeTenancy']);
     }
 
     public function delete(Room $room): bool
     {
-        return DB::transaction(function () use ($room) {
-            if ($room->tenancies()->count() === 0) {
-                $room->facilities()->detach();
-                $room->images()->delete();
-                return (bool) $room->forceDelete();
-            }
-
-            return (bool) $room->delete();
-        });
+        return (bool) $room->delete();
     }
 
     public function syncFacilities(Room $room, array $facilityIds): void

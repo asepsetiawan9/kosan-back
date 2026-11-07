@@ -24,6 +24,7 @@ class UpdatePropertyRequest extends FormRequest
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'google_maps_url' => ['nullable', 'string', 'max:500'],
+            'tiktok_url' => ['nullable', 'url', 'max:500'],
             'owner_name' => ['sometimes', 'required', 'string', 'max:255'],
             'owner_phone' => ['nullable', 'string', 'max:30'],
             'owner_email' => ['nullable', 'email', 'max:255'],

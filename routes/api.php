@@ -11,11 +11,14 @@ use App\Http\Controllers\Api\Admin\PublicComplaintController as AdminPublicCompl
 use App\Http\Controllers\Api\Admin\ContractController;
 use App\Http\Controllers\Api\Admin\FacilityController;
 use App\Http\Controllers\Api\Admin\InvoiceController;
+use App\Http\Controllers\Api\Admin\OwnerController;
 use App\Http\Controllers\Api\Admin\PaymentController as AdminPaymentController;
+use App\Http\Controllers\Api\Admin\PaymentPromiseController;
 use App\Http\Controllers\Api\Admin\PropertyController;
 use App\Http\Controllers\Api\Admin\PropertyMediaController;
 use App\Http\Controllers\Api\Admin\ReportController;
 use App\Http\Controllers\Api\Admin\RoomController;
+use App\Http\Controllers\Api\Admin\SiteSettingController;
 use App\Http\Controllers\Api\Admin\TenancyController;
 use App\Http\Controllers\Api\AuthController;
 
@@ -47,6 +50,7 @@ Route::post('/tenant/login', [TenantAuthController::class, 'login']);
 
 // Public Catalog & Bookings
 Route::prefix('public')->group(function () {
+    Route::get('/site-settings', [SiteSettingController::class, 'index']);
     Route::get('/rooms', [PublicRoomController::class, 'index']);
     Route::get('/rooms/{id}', [PublicRoomController::class, 'show']);
     Route::get('/properties', [PublicPropertyController::class, 'index']);
@@ -146,6 +150,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/properties/{propertyId}/media/reorder', [PropertyMediaController::class, 'reorder']);
         Route::patch('/properties/{propertyId}/media/{mediaId}/featured', [PropertyMediaController::class, 'toggleFeatured']);
 
+        // Owners
+        Route::get('/owners', [OwnerController::class, 'index']);
+        Route::post('/owners', [OwnerController::class, 'store']);
+        Route::get('/owners/{id}', [OwnerController::class, 'show']);
+        Route::put('/owners/{id}', [OwnerController::class, 'update']);
+        Route::delete('/owners/{id}', [OwnerController::class, 'destroy']);
+
         // Rooms
         Route::get('/rooms', [RoomController::class, 'index']);
         Route::get('/rooms/available', [RoomController::class, 'available']);
@@ -160,6 +171,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/tenancies', [TenancyController::class, 'store']);
         Route::get('/tenancies/{id}', [TenancyController::class, 'show']);
         Route::post('/tenancies/{id}/checkout', [TenancyController::class, 'checkout']);
+        Route::delete('/tenancies/{id}', [TenancyController::class, 'destroy']);
 
         // Contracts Management
         Route::post('/tenancies/{id}/contract', [ContractController::class, 'generate']);
@@ -169,7 +181,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/invoices', [InvoiceController::class, 'index']);
         Route::post('/invoices', [InvoiceController::class, 'store']);
         Route::get('/invoices/{id}', [InvoiceController::class, 'show']);
+        Route::put('/invoices/{id}', [InvoiceController::class, 'update']);
         Route::patch('/invoices/{id}/status', [InvoiceController::class, 'updateStatus']);
+        Route::delete('/invoices/{id}', [InvoiceController::class, 'destroy']);
+        Route::post('/invoices/{id}/payment-promises', [PaymentPromiseController::class, 'store']);
+
+        // Payment Promises (Janji Bayar)
+        Route::get('/payment-promises', [PaymentPromiseController::class, 'index']);
+        Route::patch('/payment-promises/{id}/status', [PaymentPromiseController::class, 'updateStatus']);
+        Route::delete('/payment-promises/{id}', [PaymentPromiseController::class, 'destroy']);
 
         // Payments Management & Verification
         Route::get('/payments', [AdminPaymentController::class, 'index']);
@@ -179,8 +199,10 @@ Route::middleware('auth:sanctum')->group(function () {
         // Bookings
         Route::get('/bookings', [BookingApprovalController::class, 'index']);
         Route::get('/bookings/{id}', [BookingApprovalController::class, 'show']);
+        Route::post('/bookings/{id}/negotiate', [BookingApprovalController::class, 'negotiate']);
         Route::patch('/bookings/{id}/approve', [BookingApprovalController::class, 'approve']);
         Route::patch('/bookings/{id}/reject', [BookingApprovalController::class, 'reject']);
+        Route::delete('/bookings/{id}', [BookingApprovalController::class, 'destroy']);
 
         // Complaints Management (Tenants)
         Route::get('/complaints', [AdminComplaintController::class, 'index']);
@@ -194,7 +216,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Financial Reports
         Route::get('/reports/income', [ReportController::class, 'income']);
+        Route::get('/reports/owners', [ReportController::class, 'owners']);
+        Route::get('/reports/uncollected', [ReportController::class, 'uncollected']);
+        Route::get('/reports/collected', [ReportController::class, 'collected']);
         Route::get('/reports/export', [ReportController::class, 'export']);
+
+        // Web Portal CMS & Site Settings
+        Route::get('/site-settings', [SiteSettingController::class, 'index']);
+        Route::put('/site-settings', [SiteSettingController::class, 'update']);
 
         // Billing & Penagihan Semi-Manual
         Route::prefix('billing')->group(function () {

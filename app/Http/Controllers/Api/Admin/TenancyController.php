@@ -58,4 +58,13 @@ class TenancyController extends Controller
             'data' => new TenancyResource($tenancy),
         ]);
     }
+
+    public function destroy(string $id): JsonResponse
+    {
+        $this->tenancyService->deleteTenancy($id);
+
+        return response()->json([
+            'message' => 'Data riwayat penyewa berhasil dihapus.',
+        ]);
+    }
 }

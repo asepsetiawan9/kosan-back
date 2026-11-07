@@ -56,13 +56,19 @@ class RoomService
                 $this->roomRepository->addImage($room, $imagePath, $isPrimary, $order);
             }
 
-            return $room->fresh(['images', 'facilities']);
+            return $room->fresh(['images', 'facilities', 'property', 'owner', 'activeTenancy']);
         });
     }
 
     public function updateRoom(string $id, array $data, ?array $facilityIds = null): Room
     {
         $room = $this->getRoomById($id);
+
+        if (isset($data['status']) && $data['status'] !== 'terisi' && $this->tenancyRepository->hasActiveTenancy($room->id)) {
+            throw ValidationException::withMessages([
+                'status' => ['Kamar sedang memiliki sewa aktif dan tidak dapat diubah manual dari status Terisi. Lakukan checkout terlebih dahulu.'],
+            ]);
+        }
 
         return DB::transaction(function () use ($room, $data, $facilityIds) {
             $updatedRoom = $this->roomRepository->update($room, $data);

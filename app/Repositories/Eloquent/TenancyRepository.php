@@ -50,6 +50,11 @@ class TenancyRepository implements TenancyRepositoryInterface
         return $tenancy->fresh(['room', 'invoices']);
     }
 
+    public function delete(Tenancy $tenancy): bool
+    {
+        return (bool) $tenancy->delete();
+    }
+
     public function hasActiveTenancy(string $roomId): bool
     {
         return Tenancy::where('room_id', $roomId)->where('status', 'aktif')->exists();

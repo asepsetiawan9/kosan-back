@@ -124,7 +124,11 @@ class BookingService
                 ]);
             }
 
-            // Daftarkan Tenancy aktif
+            // Daftarkan Tenancy aktif (gunakan harga negosiasi yang disepakati jika ada)
+            $effectiveRent = $booking->agreed_price !== null
+                ? (float) $booking->agreed_price
+                : ($booking->offered_price !== null ? (float) $booking->offered_price : (float) $room->base_price);
+
             $tenancy = Tenancy::create([
                 'room_id' => $room->id,
                 'user_id' => $user->id,
@@ -133,7 +137,7 @@ class BookingService
                 'tenant_email' => $booking->email,
                 'start_date' => $booking->requested_move_in,
                 'billing_due_day' => 1,
-                'deposit_amount' => $room->base_price,
+                'deposit_amount' => $effectiveRent,
                 'deposit_status' => 'ditahan',
                 'status' => 'aktif',
             ]);
@@ -214,6 +218,73 @@ class BookingService
 
             return $updatedBooking;
         });
+    }
+
+    /**
+     * Negosiasi harga sewa pada permohonan booking.
+     */
+    public function negotiateBooking(string $bookingId, array $data): Booking
+    {
+        return DB::transaction(function () use ($bookingId, $data) {
+            $booking = $this->bookingRepository->findById($bookingId);
+
+            if (!$booking) {
+                throw ValidationException::withMessages([
+                    'booking' => ['Permohonan booking tidak ditemukan.'],
+                ]);
+            }
+
+            if ($booking->status !== 'menunggu') {
+                throw ValidationException::withMessages([
+                    'booking' => ["Booking berstatus '{$booking->status}' tidak dapat dinegosiasikan."],
+                ]);
+            }
+
+            $offeredPrice = (float) $data['offered_price'];
+            $party = $data['party'] ?? 'calon_penghuni';
+            $notes = $data['notes'] ?? null;
+            $acceptDeal = !empty($data['accept_deal']);
+
+            \App\Models\BookingNegotiation::create([
+                'booking_id' => $booking->id,
+                'party' => $party,
+                'offered_price' => $offeredPrice,
+                'notes' => $notes,
+            ]);
+
+            $updatePayload = [
+                'offered_price' => $offeredPrice,
+                'negotiation_notes' => $notes,
+            ];
+
+            if ($acceptDeal) {
+                $updatePayload['agreed_price'] = $offeredPrice;
+            }
+
+            return $this->bookingRepository->update($booking, $updatePayload);
+        });
+    }
+
+    /**
+     * Hapus (soft delete) data booking yang belum disetujui.
+     */
+    public function deleteBooking(string $bookingId): bool
+    {
+        $booking = $this->bookingRepository->findById($bookingId);
+
+        if (!$booking) {
+            throw ValidationException::withMessages([
+                'booking' => ['Permohonan booking tidak ditemukan.'],
+            ]);
+        }
+
+        if ($booking->status === 'disetujui') {
+            throw ValidationException::withMessages([
+                'booking' => ['Booking yang sudah disetujui tidak dapat dihapus karena terkait dengan sewa penghuni aktif.'],
+            ]);
+        }
+
+        return $this->bookingRepository->delete($booking);
     }
 
     /**

@@ -38,6 +38,70 @@ class ReportController extends Controller
     }
 
     /**
+     * Laporan per Pemilik.
+     */
+    public function owners(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:0,12'],
+            'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'owner_id' => ['nullable', 'uuid'],
+        ]);
+
+        $data = $this->reportService->getOwnersReport(
+            isset($validated['month']) ? (int) $validated['month'] : null,
+            isset($validated['year']) ? (int) $validated['year'] : null,
+            $validated['owner_id'] ?? null
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Laporan yang Belum Tertagih (Uncollected / Piutang).
+     */
+    public function uncollected(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:0,12'],
+            'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'owner_id' => ['nullable', 'uuid'],
+            'property_id' => ['nullable', 'uuid'],
+        ]);
+
+        $data = $this->reportService->getUncollectedReport(
+            isset($validated['month']) ? (int) $validated['month'] : null,
+            isset($validated['year']) ? (int) $validated['year'] : null,
+            $validated['owner_id'] ?? null,
+            $validated['property_id'] ?? null
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Laporan Tertagih (Collected / Lunas).
+     */
+    public function collected(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:0,12'],
+            'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'owner_id' => ['nullable', 'uuid'],
+            'property_id' => ['nullable', 'uuid'],
+        ]);
+
+        $data = $this->reportService->getCollectedReport(
+            isset($validated['month']) ? (int) $validated['month'] : null,
+            isset($validated['year']) ? (int) $validated['year'] : null,
+            $validated['owner_id'] ?? null,
+            $validated['property_id'] ?? null
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
      * Export financial report to PDF or Excel.
      */
     public function export(Request $request): Response|BinaryFileResponse

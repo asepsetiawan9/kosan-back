@@ -100,4 +100,38 @@ class BookingApprovalController extends Controller
             'data' => new BookingResource($booking),
         ]);
     }
+
+    /**
+     * Negosiasi harga sewa pada permohonan booking.
+     */
+    public function negotiate(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'offered_price' => ['required', 'numeric', 'min:0'],
+            'party' => ['nullable', 'in:admin,calon_penghuni'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'accept_deal' => ['nullable', 'boolean'],
+        ]);
+
+        $booking = $this->bookingService->negotiateBooking($id, $validated);
+
+        return response()->json([
+            'message' => !empty($validated['accept_deal'])
+                ? 'Harga negosiasi berhasil disepakati.'
+                : 'Tawaran negosiasi harga berhasil dicatat.',
+            'data' => new BookingResource($booking),
+        ]);
+    }
+
+    /**
+     * Hapus (soft delete) booking oleh admin.
+     */
+    public function destroy(string $id): JsonResponse
+    {
+        $this->bookingService->deleteBooking($id);
+
+        return response()->json([
+            'message' => 'Data booking berhasil dihapus.',
+        ]);
+    }
 }

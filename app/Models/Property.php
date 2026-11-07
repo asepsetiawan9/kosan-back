@@ -24,6 +24,7 @@ class Property extends Model
         'latitude',
         'longitude',
         'google_maps_url',
+        'tiktok_url',
         'owner_name',
         'owner_phone',
         'owner_email',

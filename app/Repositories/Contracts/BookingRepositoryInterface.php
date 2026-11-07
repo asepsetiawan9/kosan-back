@@ -18,6 +18,8 @@ interface BookingRepositoryInterface
 
     public function update(Booking $booking, array $data): Booking;
 
+    public function delete(Booking $booking): bool;
+
     public function getStalePendingBookings(int $days = 3): Collection;
 
     public function cancelStalePendingBookings(int $days = 3): int;

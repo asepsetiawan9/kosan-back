@@ -30,6 +30,9 @@ class BookingResource extends JsonResource
             'phone' => $this->phone,
             'email' => $this->email,
             'requested_move_in' => $this->requested_move_in?->format('Y-m-d'),
+            'offered_price' => $this->offered_price !== null ? (float) $this->offered_price : null,
+            'agreed_price' => $this->agreed_price !== null ? (float) $this->agreed_price : null,
+            'negotiation_notes' => $this->negotiation_notes,
             'status' => $this->status,
             'rejection_reason' => $this->rejection_reason,
             'expires_at' => $this->expires_at?->toIso8601String(),
@@ -45,6 +48,17 @@ class BookingResource extends JsonResource
                     'status' => $this->room->status,
                     'primary_image' => $this->room->primaryImage?->image_path,
                 ];
+            }),
+            'negotiations' => $this->whenLoaded('negotiations', function () {
+                return $this->negotiations->map(function ($neg) {
+                    return [
+                        'id' => $neg->id,
+                        'party' => $neg->party,
+                        'offered_price' => (float) $neg->offered_price,
+                        'notes' => $neg->notes,
+                        'created_at' => $neg->created_at?->toIso8601String(),
+                    ];
+                });
             }),
         ];
     }
