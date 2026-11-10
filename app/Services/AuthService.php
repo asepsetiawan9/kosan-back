@@ -25,6 +25,14 @@ class AuthService
             ]);
         }
 
+        if (!$user->is_active) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda sedang dinonaktifkan. Hubungi administrator utama.'],
+            ]);
+        }
+
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
+
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return [

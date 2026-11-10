@@ -16,6 +16,10 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, HasUuids, Notifiable, SoftDeletes;
 
+    public const ROLE_ADMIN = 'admin';
+    public const ROLE_TENANT = 'penyewa';
+    public const ROLES = [self::ROLE_ADMIN, self::ROLE_TENANT];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -32,6 +36,8 @@ class User extends Authenticatable
         'password',
         'role',
         'must_change_password',
+        'is_active',
+        'last_login_at',
     ];
 
     /**
@@ -55,6 +61,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'is_active' => 'boolean',
+            'last_login_at' => 'datetime',
             'wa_opt_in' => 'boolean',
             'wa_opt_in_at' => 'datetime',
         ];

@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\Admin\ReportController;
 use App\Http\Controllers\Api\Admin\RoomController;
 use App\Http\Controllers\Api\Admin\SiteSettingController;
 use App\Http\Controllers\Api\Admin\TenancyController;
+use App\Http\Controllers\Api\Admin\UserManagementController;
 use App\Http\Controllers\Api\AuthController;
 
 use App\Http\Controllers\Api\PaymentWebhookController;
@@ -45,8 +46,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Public Authentication
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/tenant/login', [TenantAuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/tenant/login', [TenantAuthController::class, 'login'])->middleware('throttle:5,1');
 
 // Public Catalog & Bookings
 Route::prefix('public')->group(function () {
@@ -224,6 +225,17 @@ Route::middleware('auth:sanctum')->group(function () {
         // Web Portal CMS & Site Settings
         Route::get('/site-settings', [SiteSettingController::class, 'index']);
         Route::put('/site-settings', [SiteSettingController::class, 'update']);
+        Route::post('/site-settings/images/{key}', [SiteSettingController::class, 'uploadImage'])
+            ->whereIn('key', ['site_logo', 'hero_image']);
+        Route::delete('/site-settings/images/{key}', [SiteSettingController::class, 'deleteImage'])
+            ->whereIn('key', ['site_logo', 'hero_image']);
+
+        // User Management (Pengaturan User)
+        Route::get('/users', [UserManagementController::class, 'index']);
+        Route::post('/users', [UserManagementController::class, 'store']);
+        Route::get('/users/{id}', [UserManagementController::class, 'show'])->whereUuid('id');
+        Route::put('/users/{id}', [UserManagementController::class, 'update'])->whereUuid('id');
+        Route::delete('/users/{id}', [UserManagementController::class, 'destroy'])->whereUuid('id');
 
         // Billing & Penagihan Semi-Manual
         Route::prefix('billing')->group(function () {

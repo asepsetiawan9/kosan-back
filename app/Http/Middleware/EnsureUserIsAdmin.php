@@ -23,6 +23,12 @@ class EnsureUserIsAdmin
             ], Response::HTTP_FORBIDDEN);
         }
 
+        if ($user->is_active === false) {
+            return response()->json([
+                'message' => 'Akun administrator ini sedang dinonaktifkan.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         return $next($request);
     }
 }

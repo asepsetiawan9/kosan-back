@@ -18,14 +18,18 @@ class PublicRoomController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Room::with(['images', 'primaryImage', 'facilities', 'property.media']);
+        // Kamar terisi & maintenance TIDAK PERNAH dikirim ke publik, apa pun filternya.
+        $query = Room::with(['images', 'primaryImage', 'facilities', 'property.media'])
+            ->publiclyVisible();
 
-        if ($request->query('status') === 'all' || $request->boolean('all')) {
-            $query->where('status', '!=', 'maintenance');
-        } elseif ($request->filled('status')) {
-            $query->where('status', $request->query('status'));
-        } else {
-            $query->where('status', 'kosong');
+        $requestedStatus = (string) $request->query('status', '');
+        $wantsAll = $requestedStatus === 'all' || $request->boolean('all');
+
+        if (! $wantsAll) {
+            $status = in_array($requestedStatus, Room::PUBLIC_FILTERABLE_STATUSES, true)
+                ? $requestedStatus
+                : 'kosong';
+            $query->where('status', $status);
         }
 
         if ($request->filled('property_id')) {
@@ -74,18 +78,18 @@ class PublicRoomController extends Controller
     }
 
     /**
-     * Detail kamar publik (hanya kamar yang tidak sedang dalam maintenance).
+     * Detail kamar publik (kamar terisi & maintenance disembunyikan dari publik).
      */
     public function show(string $id): PublicRoomResource|JsonResponse
     {
         $room = Room::with(['images', 'primaryImage', 'facilities', 'property.media'])
             ->where('id', $id)
-            ->where('status', '!=', 'maintenance')
+            ->publiclyVisible()
             ->first();
 
         if (!$room) {
             return response()->json([
-                'message' => 'Kamar tidak ditemukan atau sedang dalam perbaikan.',
+                'message' => 'Kamar tidak ditemukan atau sedang tidak tersedia.',
             ], 404);
         }
 

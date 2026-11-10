@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateSiteSettingsRequest;
+use App\Http\Requests\Admin\UploadSiteImageRequest;
 use App\Services\SiteSettingService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class SiteSettingController extends Controller
 {
@@ -17,38 +18,36 @@ class SiteSettingController extends Controller
 
     public function index(): JsonResponse
     {
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Pengaturan portal web berhasil diambil.',
-            'data' => $this->siteSettingService->getAllSettings(),
-        ]);
+        return $this->respond('Pengaturan portal web berhasil diambil.', $this->siteSettingService->getAllSettings());
     }
 
-    public function update(Request $request): JsonResponse
+    public function update(UpdateSiteSettingsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'site_name' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'site_tagline' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'hero_title' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'hero_subtitle' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'contact_whatsapp' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'contact_email' => ['sometimes', 'nullable', 'email', 'max:150'],
-            'contact_address' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'social_tiktok' => ['sometimes', 'nullable', 'url', 'max:500'],
-            'social_instagram' => ['sometimes', 'nullable', 'url', 'max:500'],
-            'announcement_banner' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'announcement_active' => ['sometimes', 'boolean'],
-            'footer_copyright' => ['sometimes', 'nullable', 'string', 'max:255'],
-        ]);
+        $updated = $this->siteSettingService->updateSettings($request->validated());
 
-        $updated = $this->siteSettingService->updateSettings($validated);
+        return $this->respond('Pengaturan portal web berhasil diperbarui.', $updated);
+    }
 
+    public function uploadImage(UploadSiteImageRequest $request, string $key): JsonResponse
+    {
+        $updated = $this->siteSettingService->uploadImage($key, $request->file('image'));
+
+        return $this->respond('Gambar portal web berhasil diunggah.', $updated);
+    }
+
+    public function deleteImage(string $key): JsonResponse
+    {
+        $updated = $this->siteSettingService->deleteImage($key);
+
+        return $this->respond('Gambar portal web dikembalikan ke bawaan.', $updated);
+    }
+
+    private function respond(string $message, array $data): JsonResponse
+    {
         return response()->json([
             'status' => 'success',
-            'message' => 'Pengaturan portal web berhasil diperbarui.',
-            'data' => $updated,
+            'message' => $message,
+            'data' => $data,
         ]);
     }
 }
-

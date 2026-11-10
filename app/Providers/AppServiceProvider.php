@@ -66,6 +66,10 @@ class AppServiceProvider extends ServiceProvider
             \App\Repositories\Contracts\OwnerRepositoryInterface::class,
             \App\Repositories\Eloquent\OwnerRepository::class
         );
+        $this->app->bind(
+            \App\Repositories\Contracts\UserRepositoryInterface::class,
+            \App\Repositories\Eloquent\UserRepository::class
+        );
     }
 
 

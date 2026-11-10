@@ -12,7 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        // Berjalan di belakang Nginx/BFF Next.js: percayai X-Forwarded-For agar
+        // rate limiter (throttle) membaca IP klien asli, bukan 127.0.0.1.
+        $middleware->trustProxies(at: '127.0.0.1');
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

@@ -22,7 +22,7 @@ class PublicPropertyController extends Controller
             'featuredMedia',
             'media',
             'rooms' => function ($q) {
-                $q->where('status', '!=', 'maintenance')
+                $q->publiclyVisible()
                     ->with(['facilities', 'primaryImage', 'images']);
             },
         ]);
@@ -54,7 +54,7 @@ class PublicPropertyController extends Controller
             'featuredMedia',
             'media',
             'rooms' => function ($q) {
-                $q->where('status', '!=', 'maintenance')
+                $q->publiclyVisible()
                     ->with(['facilities', 'primaryImage', 'images']);
             },
         ])->find($id);

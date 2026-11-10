@@ -43,6 +43,14 @@ class TenantAuthService
             ]);
         }
 
+        if (!$user->is_active) {
+            throw ValidationException::withMessages([
+                'login' => ['Akun Anda sedang dinonaktifkan. Silakan hubungi pengelola.'],
+            ]);
+        }
+
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
+
         $token = $user->createToken('tenant-auth-token', ['role:penyewa'])->plainTextToken;
 
         return [
