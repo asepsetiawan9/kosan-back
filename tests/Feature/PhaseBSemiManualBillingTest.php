@@ -268,4 +268,57 @@ class PhaseBSemiManualBillingTest extends TestCase
             ->assertJsonPath('total', 1)
             ->assertJsonPath('data.0.tenancy_id', $tenancy->id);
     }
+
+    public function test_billing_template_resolves_bank_account_from_site_settings_and_owner_and_uses_base_price(): void
+    {
+        // 1. Set default bank account via site-settings
+        $this->actingAs($this->admin)->putJson('/api/admin/site-settings', [
+            'billing_bank_name' => 'Mandiri',
+            'billing_bank_account_number' => '1330099887766',
+            'billing_bank_account_holder' => 'Anugrah Group',
+        ])->assertStatus(200);
+
+        $property = $this->createProperty('Kosan Anugrah');
+        $roomNoOwner = $this->createRoom($property, '201', 1750000);
+        $tenancyNoOwner = $this->createTenancy($roomNoOwner, $this->tenant);
+
+        $template = BillingTemplate::create([
+            'key' => 'rek_test',
+            'title' => 'Rekening Test',
+            'body' => 'Nominal Rp {{nominal}} transfer ke {{no_rekening}}',
+            'is_active' => true,
+        ]);
+
+        // Fallback to site-settings & room base_price when no invoice exists
+        $res1 = $this->actingAs($this->admin)->postJson('/api/admin/billing/generate-link', [
+            'tenancy_id' => $tenancyNoOwner->id,
+            'template_id' => $template->id,
+        ]);
+
+        $res1->assertStatus(200);
+        $this->assertStringContainsString('Rp 1.750.000', $res1->json('data.rendered_msg'));
+        $this->assertStringContainsString('Mandiri 1330099887766 a/n Anugrah Group', $res1->json('data.rendered_msg'));
+
+        // 2. Room with Owner bank account takes priority
+        $owner = \App\Models\Owner::create([
+            'name' => 'Pak Budi',
+            'bank_name' => 'BRI',
+            'bank_account_number' => '001122334455',
+            'bank_account_holder' => 'Budi Santoso',
+            'is_active' => true,
+        ]);
+
+        $roomWithOwner = $this->createRoom($property, '202', 2000000);
+        $roomWithOwner->update(['owner_id' => $owner->id]);
+        $tenancyWithOwner = $this->createTenancy($roomWithOwner, $this->tenant);
+
+        $res2 = $this->actingAs($this->admin)->postJson('/api/admin/billing/generate-link', [
+            'tenancy_id' => $tenancyWithOwner->id,
+            'template_id' => $template->id,
+        ]);
+
+        $res2->assertStatus(200);
+        $this->assertStringContainsString('Rp 2.000.000', $res2->json('data.rendered_msg'));
+        $this->assertStringContainsString('BRI 001122334455 a/n Budi Santoso', $res2->json('data.rendered_msg'));
+    }
 }

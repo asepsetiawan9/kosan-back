@@ -15,6 +15,10 @@ use Illuminate\Support\Collection;
 
 class BillingService
 {
+    public function __construct(
+        private readonly SiteSettingService $siteSettingService
+    ) {}
+
     /**
      * Get billing targets based on active tenancies and unpaid/latest invoices.
      */
@@ -79,9 +83,9 @@ class BillingService
                 }
             }
 
-            $amount = $invoice 
-                ? (float) $invoice->remaining_amount 
-                : (float) ($tenancy->room?->price ?? 0);
+            $amount = $invoice
+                ? (float) $invoice->remaining_amount
+                : (float) ($tenancy->room?->base_price ?? 0);
 
             $tenantName = $tenancy->tenant_name ?: ($tenancy->user?->name ?? 'Penghuni');
             $tenantPhone = $tenancy->tenant_phone ?: ($tenancy->user?->phone ?? '');
@@ -145,9 +149,9 @@ class BillingService
      */
     public function renderTemplate(BillingTemplate $template, Tenancy $tenancy, ?Invoice $invoice = null): string
     {
-        $tenancy->loadMissing(['room.property', 'user']);
+        $tenancy->loadMissing(['room.property', 'room.owner', 'user']);
 
-        $nominal = $invoice ? (float) $invoice->remaining_amount : (float) ($tenancy->room?->price ?? 0);
+        $nominal = $invoice ? (float) $invoice->remaining_amount : (float) ($tenancy->room?->base_price ?? 0);
         $formattedNominal = number_format($nominal, 0, ',', '.');
 
         $dueDate = null;
@@ -174,7 +178,7 @@ class BillingService
         }
 
         $namaKos = $tenancy->room?->property?->name ?: config('app.name', 'Kosan');
-        $rekening = config('services.billing.bank_account', env('BILLING_BANK_ACCOUNT', 'BCA 1234567890 a/n Pengelola Kos'));
+        $rekening = $this->resolveBankAccount($tenancy);
 
         $placeholders = [
             '{{nama}}' => $tenancy->tenant_name ?: ($tenancy->user?->name ?? 'Penghuni'),
@@ -188,6 +192,33 @@ class BillingService
         ];
 
         return strtr($template->body, $placeholders);
+    }
+
+    /**
+     * Resolve bank account text for {{no_rekening}} placeholder.
+     * Priority: Room Owner bank account -> Site Settings default -> config fallback.
+     */
+    private function resolveBankAccount(Tenancy $tenancy): string
+    {
+        $owner = $tenancy->room?->owner;
+        if ($owner && !empty(trim((string) $owner->bank_account_number))) {
+            $bank = trim((string) ($owner->bank_name ?: 'Bank'));
+            $number = trim((string) $owner->bank_account_number);
+            $holder = trim((string) ($owner->bank_account_holder ?: $owner->name));
+
+            return $holder !== '' ? "{$bank} {$number} a/n {$holder}" : "{$bank} {$number}";
+        }
+
+        $settings = $this->siteSettingService->getAllSettings();
+        $settingNumber = trim((string) ($settings['billing_bank_account_number'] ?? ''));
+        if ($settingNumber !== '') {
+            $bank = trim((string) ($settings['billing_bank_name'] ?? 'Bank'));
+            $holder = trim((string) ($settings['billing_bank_account_holder'] ?? ''));
+
+            return $holder !== '' ? "{$bank} {$settingNumber} a/n {$holder}" : "{$bank} {$settingNumber}";
+        }
+
+        return (string) config('services.billing.bank_account', 'BCA 1234567890 a/n Pengelola Kos');
     }
 
     /**

@@ -185,7 +185,7 @@
         <tr>
             <td class="label">Biaya Sewa Bulanan</td>
             <td class="separator">:</td>
-            <td class="value">Rp {{ number_format((float) $tenancy->room->price, 0, ',', '.') }} / bulan</td>
+            <td class="value">Rp {{ number_format((float) $tenancy->room->base_price, 0, ',', '.') }} / bulan</td>
         </tr>
         <tr>
             <td class="label">Uang Jaminan (Deposit)</td>

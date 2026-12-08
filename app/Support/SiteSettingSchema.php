@@ -100,6 +100,11 @@ final class SiteSettingSchema
             'contact_email' => ['type' => self::TYPE_EMAIL, 'group' => 'contact', 'default' => 'admin@kosanku.id', 'max' => 150],
             'contact_address' => self::str('contact', 'Jl. Sudirman No. 123, Jakarta Selatan', 500),
 
+            // Rekening Pembayaran & Penagihan Default ({{no_rekening}})
+            'billing_bank_name' => self::str('billing', 'BCA', 60),
+            'billing_bank_account_number' => self::str('billing', '', 60),
+            'billing_bank_account_holder' => self::str('billing', 'Pengelola Kos', 100),
+
             // Sosial Media
             'social_tiktok' => self::url('https://www.tiktok.com/@kosanku.official'),
             'social_instagram' => self::url('https://www.instagram.com/kosanku.official'),

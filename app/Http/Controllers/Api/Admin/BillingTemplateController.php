@@ -105,7 +105,7 @@ class BillingTemplateController extends Controller
         $invoice = null;
 
         if (!empty($validated['tenancy_id'])) {
-            $tenancy = Tenancy::with(['room.property', 'user', 'invoices' => fn($q) => $q->latest()])->find($validated['tenancy_id']);
+            $tenancy = Tenancy::with(['room.property', 'room.owner', 'user', 'invoices' => fn($q) => $q->latest()])->find($validated['tenancy_id']);
             if ($tenancy) {
                 $phone = $tenancy->tenant_phone ?: ($tenancy->user?->phone ?? $phone);
                 $invoice = $tenancy->invoices->first();
@@ -122,7 +122,7 @@ class BillingTemplateController extends Controller
             $tenancy->setRelation('room', new \App\Models\Room([
                 'room_number' => '102',
                 'name' => 'Kamar 102 (Deluxe)',
-                'price' => 1500000,
+                'base_price' => 1500000,
             ]));
             $tenancy->room->setRelation('property', new \App\Models\Property([
                 'name' => 'Kost Griya Asri',

@@ -47,7 +47,7 @@ class BillingController extends Controller
             'invoice_id' => ['nullable', 'string', 'exists:invoices,id'],
         ]);
 
-        $tenancy = Tenancy::with(['room.property', 'user', 'invoices'])->findOrFail($validated['tenancy_id']);
+        $tenancy = Tenancy::with(['room.property', 'room.owner', 'user', 'invoices'])->findOrFail($validated['tenancy_id']);
         
         $invoice = null;
         if (!empty($validated['invoice_id'])) {
@@ -117,7 +117,7 @@ class BillingController extends Controller
             return response()->json(['message' => 'Template tagihan tidak ditemukan.'], 404);
         }
 
-        $tenancies = Tenancy::with(['room.property', 'user', 'invoices'])
+        $tenancies = Tenancy::with(['room.property', 'room.owner', 'user', 'invoices'])
             ->whereIn('id', $validated['tenancy_ids'])
             ->get();
 

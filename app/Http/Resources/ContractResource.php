@@ -56,7 +56,8 @@ class ContractResource extends JsonResource
                         'id' => $this->tenancy->room->id,
                         'room_number' => $this->tenancy->room->room_number,
                         'type' => $this->tenancy->room->type,
-                        'price' => (float) $this->tenancy->room->price,
+                        'price' => (float) $this->tenancy->room->base_price,
+                        'base_price' => (float) $this->tenancy->room->base_price,
                     ] : null,
                 ];
             }),

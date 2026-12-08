@@ -39,6 +39,10 @@ return [
         'is_3ds' => true,
     ],
 
+    'billing' => [
+        'bank_account' => env('BILLING_BANK_ACCOUNT', 'BCA 1234567890 a/n Pengelola Kos'),
+    ],
+
     'whatsapp' => [
         'provider' => env('WA_PROVIDER', 'fake'), // 'fonnte', 'fake'
         'fonnte_token' => env('WA_FONNTE_TOKEN', ''),
