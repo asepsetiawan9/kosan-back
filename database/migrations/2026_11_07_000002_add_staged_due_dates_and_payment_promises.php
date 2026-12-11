@@ -11,9 +11,15 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('invoices', function (Blueprint $table) {
-            $table->date('due_date_2')->nullable()->after('due_date');
-            $table->date('due_date_3')->nullable()->after('due_date_2');
+            if (!Schema::hasColumn('invoices', 'due_date_2')) {
+                $table->date('due_date_2')->nullable()->after('due_date');
+            }
+            if (!Schema::hasColumn('invoices', 'due_date_3')) {
+                $table->date('due_date_3')->nullable()->after('due_date_2');
+            }
         });
+
+        Schema::dropIfExists('payment_promises');
 
         Schema::create('payment_promises', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -23,7 +29,7 @@ return new class extends Migration
             $table->decimal('promised_amount', 12, 2)->default(0);
             $table->text('notes')->nullable();
             $table->string('status', 30)->default('aktif')->index(); // aktif, ditepati, diingkari
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignUuid('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
         });
