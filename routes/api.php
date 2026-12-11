@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\BookingApprovalController;
 use App\Http\Controllers\Api\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Api\Admin\PublicComplaintController as AdminPublicComplaintController;
 use App\Http\Controllers\Api\Admin\ContractController;
+use App\Http\Controllers\Api\Admin\DataImportController;
 use App\Http\Controllers\Api\Admin\FacilityController;
 use App\Http\Controllers\Api\Admin\InvoiceController;
 use App\Http\Controllers\Api\Admin\OwnerController;
@@ -92,6 +93,10 @@ Route::get('/tenant/documents/{id}/stream', [TenantDocumentController::class, 's
     ->name('tenant.documents.stream')
     ->middleware('signed');
 
+Route::get('/admin/tenancies/{id}/document', [TenancyController::class, 'streamDocument'])
+    ->name('admin.tenancies.document.stream')
+    ->middleware('signed');
+
 
 // Authenticated Routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -138,6 +143,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/facilities', [FacilityController::class, 'index']);
         Route::post('/facilities', [FacilityController::class, 'store']);
         Route::delete('/facilities/{id}', [FacilityController::class, 'destroy']);
+
+        // Data Import & Template Excel
+        Route::get('/import/template', [DataImportController::class, 'downloadTemplate']);
+        Route::post('/import', [DataImportController::class, 'import']);
 
         // Properties
         Route::get('/properties', [PropertyController::class, 'index']);

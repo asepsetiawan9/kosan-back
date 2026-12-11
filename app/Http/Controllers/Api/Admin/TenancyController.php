@@ -12,6 +12,8 @@ use App\Services\TenancyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenancyController extends Controller
 {
@@ -29,10 +31,11 @@ class TenancyController extends Controller
 
     public function store(StoreTenancyRequest $request): JsonResponse
     {
-        $data = $request->safe()->except(['create_first_invoice']);
+        $data = $request->safe()->except(['create_first_invoice', 'document']);
         $createFirstInvoice = $request->boolean('create_first_invoice', true);
+        $documentFile = $request->file('document');
 
-        $tenancy = $this->tenancyService->createTenancy($data, $createFirstInvoice);
+        $tenancy = $this->tenancyService->createTenancy($data, $createFirstInvoice, $documentFile);
 
         return response()->json([
             'message' => 'Pendaftaran penyewa berhasil disimpan.',
@@ -65,6 +68,28 @@ class TenancyController extends Controller
 
         return response()->json([
             'message' => 'Data riwayat penyewa berhasil dihapus.',
+        ]);
+    }
+
+    public function streamDocument(string $id): BinaryFileResponse|JsonResponse
+    {
+        $tenancy = $this->tenancyService->getTenancyById($id);
+
+        if (!$tenancy->document_path) {
+            return response()->json(['message' => 'Dokumen penyewa tidak ditemukan.'], 404);
+        }
+
+        $filePath = Storage::disk('local')->path($tenancy->document_path);
+
+        if (!file_exists($filePath)) {
+            return response()->json(['message' => 'File fisik dokumen tidak ditemukan di server.'], 404);
+        }
+
+        $mimeType = mime_content_type($filePath) ?: 'application/octet-stream';
+
+        return response()->file($filePath, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => 'inline; filename="' . ($tenancy->document_original_name ?: basename($filePath)) . '"',
         ]);
     }
 }

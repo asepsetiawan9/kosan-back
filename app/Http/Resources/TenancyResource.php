@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\URL;
 
 class TenancyResource extends JsonResource
 {
@@ -18,6 +19,16 @@ class TenancyResource extends JsonResource
             'tenant_name' => $this->tenant_name,
             'tenant_phone' => $this->tenant_phone,
             'tenant_email' => $this->tenant_email,
+            'tenant_nik' => $this->tenant_nik,
+            'tenant_birth_date' => $this->tenant_birth_date?->format('Y-m-d'),
+            'tenant_address' => $this->tenant_address,
+            'tenant_occupation' => $this->tenant_occupation,
+            'tenant_workplace' => $this->tenant_workplace,
+            'document_type' => $this->document_type,
+            'document_original_name' => $this->document_original_name,
+            'document_url' => $this->document_path
+                ? URL::temporarySignedRoute('admin.tenancies.document.stream', now()->addMinutes(15), ['id' => $this->id])
+                : null,
             'start_date' => $this->start_date?->format('Y-m-d'),
             'end_date' => $this->end_date?->format('Y-m-d'),
             'billing_due_day' => $this->billing_due_day,

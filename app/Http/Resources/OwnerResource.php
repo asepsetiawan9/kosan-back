@@ -16,6 +16,8 @@ class OwnerResource extends JsonResource
             'name' => $this->name,
             'phone' => $this->phone,
             'email' => $this->email,
+            'npwp' => $this->npwp,
+            'address' => $this->address,
             'bank_name' => $this->bank_name,
             'bank_account_number' => $this->bank_account_number,
             'bank_account_holder' => $this->bank_account_holder,

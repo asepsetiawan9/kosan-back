@@ -25,6 +25,8 @@ class OwnerRepository implements OwnerRepositoryInterface
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('npwp', 'like', "%{$search}%")
+                    ->orWhere('address', 'like', "%{$search}%")
                     ->orWhere('bank_name', 'like', "%{$search}%");
             });
         }
