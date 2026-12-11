@@ -26,6 +26,11 @@ class RoomService
         return $this->roomRepository->getPaginated($filters, $perPage);
     }
 
+    public function getRoomSummary(array $filters = []): array
+    {
+        return $this->roomRepository->getSummary($filters);
+    }
+
     public function getAvailableRooms(): Collection
     {
         return $this->roomRepository->allAvailable();

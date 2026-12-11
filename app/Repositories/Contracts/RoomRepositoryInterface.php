@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 interface RoomRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function getSummary(array $filters = []): array;
     public function allAvailable(): Collection;
     public function findById(string $id): ?Room;
     public function create(array $data): Room;

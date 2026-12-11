@@ -22,10 +22,15 @@ class RoomController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $filters = $request->only(['property_id', 'owner_id', 'status', 'type', 'search']);
-        $perPage = $request->boolean('all') ? 500 : (int) $request->get('per_page', 15);
+        $perPage = $request->boolean('all')
+            ? max(\App\Models\Room::count(), 1)
+            : max(1, (int) $request->get('per_page', 15));
         $rooms = $this->roomService->getPaginatedRooms($filters, $perPage);
+        $summary = $this->roomService->getRoomSummary($filters);
 
-        return RoomResource::collection($rooms);
+        return RoomResource::collection($rooms)->additional([
+            'summary' => $summary,
+        ]);
     }
 
     public function available(): AnonymousResourceCollection

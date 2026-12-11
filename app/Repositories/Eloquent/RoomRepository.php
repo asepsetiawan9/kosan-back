@@ -16,7 +16,34 @@ class RoomRepository implements RoomRepositoryInterface
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $query = Room::with(['images', 'facilities', 'activeTenancy', 'property', 'owner']);
+        $this->applyFilters($query, $filters, includeStatus: true);
 
+        return $query->orderBy('room_number', 'asc')->paginate($perPage);
+    }
+
+    public function getSummary(array $filters = []): array
+    {
+        $query = Room::query();
+        $this->applyFilters($query, $filters, includeStatus: false);
+
+        $counts = $query->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $kosong = (int) ($counts['kosong'] ?? 0);
+        $terisi = (int) ($counts['terisi'] ?? 0);
+        $maintenance = (int) ($counts['maintenance'] ?? 0);
+
+        return [
+            'total' => $kosong + $terisi + $maintenance,
+            'kosong' => $kosong,
+            'terisi' => $terisi,
+            'maintenance' => $maintenance,
+        ];
+    }
+
+    private function applyFilters($query, array $filters, bool $includeStatus = true): void
+    {
         if (!empty($filters['property_id'])) {
             $query->where('property_id', $filters['property_id']);
         }
@@ -25,7 +52,7 @@ class RoomRepository implements RoomRepositoryInterface
             $query->where('owner_id', $filters['owner_id']);
         }
 
-        if (!empty($filters['status'])) {
+        if ($includeStatus && !empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
@@ -41,8 +68,6 @@ class RoomRepository implements RoomRepositoryInterface
                     ->orWhere('description', 'like', "%{$search}%");
             });
         }
-
-        return $query->orderBy('room_number', 'asc')->paginate($perPage);
     }
 
     public function allAvailable(): Collection
