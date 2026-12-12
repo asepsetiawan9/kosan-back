@@ -180,6 +180,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/tenancies', [TenancyController::class, 'index']);
         Route::post('/tenancies', [TenancyController::class, 'store']);
         Route::get('/tenancies/{id}', [TenancyController::class, 'show']);
+        Route::match(['put', 'patch'], '/tenancies/{id}', [TenancyController::class, 'update']);
         Route::post('/tenancies/{id}/checkout', [TenancyController::class, 'checkout']);
         Route::delete('/tenancies/{id}', [TenancyController::class, 'destroy']);
 

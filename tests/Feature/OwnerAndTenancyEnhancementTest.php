@@ -102,6 +102,34 @@ class OwnerAndTenancyEnhancementTest extends TestCase
         $streamResponse = $this->get($documentUrl);
         $streamResponse->assertStatus(200);
 
+        // Verify edit/update tenancy works (including room transfer to another kosong room)
+        $newRoom = Room::create([
+            'room_number' => 'A-102',
+            'name' => 'Kamar A-102',
+            'type' => 'deluxe',
+            'status' => 'kosong',
+            'base_price' => 1750000,
+        ]);
+
+        $updateResponse = $this->actingAs($this->admin, 'sanctum')->putJson("/api/admin/tenancies/{$tenancyId}", [
+            'room_id' => $newRoom->id,
+            'tenant_name' => 'Rina Kartika Updated',
+            'tenant_phone' => '6281234567891',
+            'tenant_nik' => '3273010101990002',
+            'tenant_occupation' => 'Product Manager',
+            'start_date' => '2026-12-01',
+            'billing_due_day' => 10,
+            'deposit_amount' => 500000,
+        ]);
+
+        $updateResponse->assertStatus(200)
+            ->assertJsonPath('data.tenant_name', 'Rina Kartika Updated')
+            ->assertJsonPath('data.billing_due_day', 10)
+            ->assertJsonPath('data.room_id', $newRoom->id);
+
+        $this->assertEquals('kosong', $room->fresh()->status);
+        $this->assertEquals('terisi', $newRoom->fresh()->status);
+
         // Verify checkout works
         $checkoutResponse = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/tenancies/{$tenancyId}/checkout", [
             'checkout_date' => '2026-12-11',
@@ -112,7 +140,7 @@ class OwnerAndTenancyEnhancementTest extends TestCase
         $checkoutResponse->assertStatus(200)
             ->assertJsonPath('data.status', 'selesai');
 
-        $this->assertEquals('kosong', $room->fresh()->status);
+        $this->assertEquals('kosong', $newRoom->fresh()->status);
 
         // Verify delete works after checkout
         $deleteResponse = $this->actingAs($this->admin, 'sanctum')->deleteJson("/api/admin/tenancies/{$tenancyId}");

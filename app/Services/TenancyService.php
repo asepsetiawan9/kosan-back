@@ -117,6 +117,64 @@ class TenancyService
         });
     }
 
+    public function updateTenancy(string $id, array $data, ?UploadedFile $documentFile = null): Tenancy
+    {
+        $tenancy = $this->getTenancyById($id);
+
+        return DB::transaction(function () use ($tenancy, $data, $documentFile) {
+            if (!empty($data['room_id']) && $data['room_id'] !== $tenancy->room_id) {
+                if ($tenancy->status !== 'aktif') {
+                    throw ValidationException::withMessages([
+                        'room_id' => ['Kamar tidak dapat diubah karena status sewa sudah tidak aktif.'],
+                    ]);
+                }
+
+                $newRoom = $this->roomRepository->findById($data['room_id']);
+                if (!$newRoom) {
+                    throw ValidationException::withMessages(['room_id' => ['Kamar tujuan tidak ditemukan.']]);
+                }
+
+                if ($newRoom->status !== 'kosong') {
+                    throw ValidationException::withMessages([
+                        'room_id' => ["Kamar nomor {$newRoom->room_number} sedang tidak berstatus kosong (status: {$newRoom->status})."],
+                    ]);
+                }
+
+                $oldRoom = $this->roomRepository->findById($tenancy->room_id);
+                if ($oldRoom) {
+                    $this->roomRepository->update($oldRoom, ['status' => 'kosong']);
+                }
+                $this->roomRepository->update($newRoom, ['status' => 'terisi']);
+            }
+
+            if (array_key_exists('deposit_amount', $data)) {
+                $data['deposit_amount'] = ($data['deposit_amount'] !== '' && $data['deposit_amount'] !== null)
+                    ? (float) $data['deposit_amount']
+                    : 0.0;
+            }
+
+            $tenancy = $this->tenancyRepository->update($tenancy, $data);
+
+            if ($documentFile) {
+                if ($tenancy->document_path && Storage::disk('local')->exists($tenancy->document_path)) {
+                    Storage::disk('local')->delete($tenancy->document_path);
+                }
+
+                $extension = $documentFile->getClientOriginalExtension() ?: 'jpg';
+                $randomFileName = Str::uuid()->toString() . '.' . $extension;
+                $storedPath = Storage::disk('local')->putFileAs("private/tenancy-documents/{$tenancy->id}", $documentFile, $randomFileName);
+
+                $tenancy->update([
+                    'document_type' => $data['document_type'] ?? $tenancy->document_type ?? 'ktp',
+                    'document_path' => $storedPath,
+                    'document_original_name' => $documentFile->getClientOriginalName(),
+                ]);
+            }
+
+            return $tenancy->fresh(['room.owner', 'room.property', 'invoices.items']);
+        });
+    }
+
     public function checkout(string $id, array $checkoutData): Tenancy
     {
         $tenancy = $this->getTenancyById($id);

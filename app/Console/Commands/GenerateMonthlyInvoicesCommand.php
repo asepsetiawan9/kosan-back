@@ -67,10 +67,9 @@ class GenerateMonthlyInvoicesCommand extends Command
 
             $room = $tenancy->room;
             $basePrice = $room ? (float) $room->base_price : 0.0;
-            $dueDate = Carbon::createFromFormat('Y-m', $period)
-                ->setDay(min((int) $tenancy->billing_due_day, 28))
-                ->addDays(7)
-                ->toDateString();
+            $periodMonth = Carbon::createFromFormat('Y-m', $period)->startOfMonth();
+            $dueDay = min(max((int) $tenancy->billing_due_day, 1), $periodMonth->daysInMonth);
+            $dueDate = $periodMonth->copy()->setDay($dueDay);
 
             DB::transaction(function () use ($tenancy, $room, $basePrice, $period, $dueDate, &$generatedCount) {
                 $invoiceNumber = 'INV/' . str_replace('-', '', $period) . '/' .
@@ -84,7 +83,9 @@ class GenerateMonthlyInvoicesCommand extends Command
                     'total_amount' => $basePrice,
                     'paid_amount' => 0,
                     'status' => 'belum_bayar',
-                    'due_date' => $dueDate,
+                    'due_date' => $dueDate->toDateString(),
+                    'due_date_2' => $dueDate->copy()->addDays(3)->toDateString(),
+                    'due_date_3' => $dueDate->copy()->addDays(7)->toDateString(),
                 ]);
 
                 InvoiceItem::create([

@@ -49,12 +49,19 @@ class InvoiceService
             $totalAmount += (float) $item['amount'];
         }
 
-        $period = $data['period'];
+        $period = $data['period'] ?? Carbon::parse($data['due_date'])->format('Y-m');
         $invoiceNumber = $this->invoiceRepository->generateInvoiceNumber($period);
 
-        $baseDue = Carbon::parse($data['due_date']);
-        $dueDate2 = $data['due_date_2'] ?? $baseDue->copy()->addDays(3)->toDateString();
-        $dueDate3 = $data['due_date_3'] ?? Carbon::parse($dueDate2)->addDays(4)->toDateString();
+        if (!empty($data['due_date'])) {
+            $baseDue = Carbon::parse($data['due_date']);
+        } else {
+            $periodMonth = Carbon::createFromFormat('Y-m', $period)->startOfMonth();
+            $dueDay = min(max((int) ($tenancy->billing_due_day ?: 1), 1), $periodMonth->daysInMonth);
+            $baseDue = $periodMonth->copy()->setDay($dueDay);
+        }
+
+        $dueDate2 = !empty($data['due_date_2']) ? $data['due_date_2'] : $baseDue->copy()->addDays(3)->toDateString();
+        $dueDate3 = !empty($data['due_date_3']) ? $data['due_date_3'] : Carbon::parse($dueDate2)->addDays(4)->toDateString();
 
         $invoiceData = [
             'tenancy_id' => $tenancy->id,
@@ -63,7 +70,7 @@ class InvoiceService
             'total_amount' => $totalAmount,
             'paid_amount' => 0,
             'status' => 'belum_bayar',
-            'due_date' => $data['due_date'],
+            'due_date' => $baseDue->toDateString(),
             'due_date_2' => $dueDate2,
             'due_date_3' => $dueDate3,
         ];

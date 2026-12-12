@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckoutTenancyRequest;
 use App\Http\Requests\StoreTenancyRequest;
+use App\Http\Requests\UpdateTenancyRequest;
 use App\Http\Resources\TenancyResource;
 use App\Services\TenancyService;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +49,19 @@ class TenancyController extends Controller
         $tenancy = $this->tenancyService->getTenancyById($id);
 
         return response()->json([
+            'data' => new TenancyResource($tenancy),
+        ]);
+    }
+
+    public function update(UpdateTenancyRequest $request, string $id): JsonResponse
+    {
+        $data = $request->safe()->except(['document']);
+        $documentFile = $request->file('document');
+
+        $tenancy = $this->tenancyService->updateTenancy($id, $data, $documentFile);
+
+        return response()->json([
+            'message' => 'Data penyewa berhasil diperbarui.',
             'data' => new TenancyResource($tenancy),
         ]);
     }
