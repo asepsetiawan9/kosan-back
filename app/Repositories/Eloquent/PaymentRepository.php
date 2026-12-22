@@ -124,6 +124,7 @@ class PaymentRepository implements PaymentRepositoryInterface
                 'invoice.tenancy.user',
                 'verifier',
             ])
+            ->orderByRaw('COALESCE(verified_at, created_at) DESC')
             ->orderByDesc('created_at');
     }
 

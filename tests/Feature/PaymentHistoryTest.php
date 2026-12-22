@@ -319,4 +319,51 @@ class PaymentHistoryTest extends TestCase
             ->assertJsonPath('summary.success_amount', 1500000)
             ->assertJsonPath('summary.pending_count', 0);
     }
+
+    public function test_marking_invoice_with_stale_paid_amount_and_pending_proof_creates_payment_history(): void
+    {
+        // Simulate legacy dirty invoice: status belum_bayar but paid_amount == total_amount and 0 payments
+        $this->invoiceA->update([
+            'status' => 'belum_bayar',
+            'paid_amount' => 1500000,
+        ]);
+
+        $pendingProof = Payment::create([
+            'invoice_id' => $this->invoiceA->id,
+            'amount' => 1500000,
+            'method' => 'manual_transfer',
+            'source' => 'web',
+            'status' => 'pending',
+            'notes' => 'Upload bukti lama',
+        ]);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/admin/invoices/{$this->invoiceA->id}/status", ['status' => 'lunas'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'lunas')
+            ->assertJsonPath('data.paid_amount', 1500000);
+
+        $this->assertDatabaseHas('payments', [
+            'invoice_id' => $this->invoiceA->id,
+            'amount' => 1500000,
+            'source' => 'manual_admin',
+            'status' => 'success',
+        ]);
+
+        $this->assertEquals('failed', $pendingProof->fresh()->status);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/admin/payments?status=success')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.success_count', 1)
+            ->assertJsonPath('summary.success_amount', 1500000)
+            ->assertJsonPath('summary.pending_count', 0);
+
+        $this->actingAs($this->tenantA, 'sanctum')
+            ->getJson('/api/tenant/payments?status=success')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.success_amount', 1500000);
+    }
 }

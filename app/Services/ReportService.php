@@ -30,12 +30,8 @@ class ReportService
         [$selectedMonth, $selectedYear, , $periodLabel] = $this->resolvePeriod($month, $year);
 
         $paymentsQuery = Payment::with(['invoice.tenancy.room', 'invoice.items'])
-            ->where('status', 'success')
-            ->whereYear('created_at', $selectedYear);
-
-        if ($selectedMonth > 0) {
-            $paymentsQuery->whereMonth('created_at', $selectedMonth);
-        }
+            ->where('status', 'success');
+        $this->applyEffectivePaymentDateFilter($paymentsQuery, $selectedYear, $selectedMonth);
 
         if (!empty($propertyId)) {
             $paymentsQuery->whereHas('invoice.tenancy.room', fn ($q) => $q->where('property_id', $propertyId));
@@ -551,12 +547,12 @@ class ReportService
         $summary = $this->getFinancialSummary($month, $year, $propertyId);
 
         $payments = Payment::with(['invoice.tenancy.room'])
-            ->where('status', 'success')
-            ->whereYear('created_at', $summary['period']['year']);
-
-        if ($summary['period']['month'] > 0) {
-            $payments->whereMonth('created_at', $summary['period']['month']);
-        }
+            ->where('status', 'success');
+        $this->applyEffectivePaymentDateFilter(
+            $payments,
+            (int) $summary['period']['year'],
+            (int) $summary['period']['month']
+        );
 
         if (!empty($propertyId)) {
             $payments->whereHas('invoice.tenancy.room', fn ($q) => $q->where('property_id', $propertyId));
@@ -597,12 +593,12 @@ class ReportService
         $summary = $this->getFinancialSummary($month, $year, $propertyId);
 
         $payments = Payment::with(['invoice.tenancy.room'])
-            ->where('status', 'success')
-            ->whereYear('created_at', $summary['period']['year']);
-
-        if ($summary['period']['month'] > 0) {
-            $payments->whereMonth('created_at', $summary['period']['month']);
-        }
+            ->where('status', 'success');
+        $this->applyEffectivePaymentDateFilter(
+            $payments,
+            (int) $summary['period']['year'],
+            (int) $summary['period']['month']
+        );
 
         if (!empty($propertyId)) {
             $payments->whereHas('invoice.tenancy.room', fn ($q) => $q->where('property_id', $propertyId));
@@ -947,9 +943,8 @@ class ReportService
             $y = (int) $target->format('Y');
             $m = (int) $target->format('m');
 
-            $incomeQuery = Payment::where('status', 'success')
-                ->whereYear('created_at', $y)
-                ->whereMonth('created_at', $m);
+            $incomeQuery = Payment::where('status', 'success');
+            $this->applyEffectivePaymentDateFilter($incomeQuery, $y, $m);
             $invoicedQuery = Invoice::whereYear('created_at', $y)
                 ->whereMonth('created_at', $m);
 
@@ -967,6 +962,26 @@ class ReportService
         }
 
         return $trend;
+    }
+
+    /**
+     * Filter payment berdasarkan tanggal efektif (verified_at bila ada, fallback created_at).
+     */
+    private function applyEffectivePaymentDateFilter($query, int $year, int $month = 0): void
+    {
+        $query->where(function ($dq) use ($year, $month) {
+            $dq->where(function ($a) use ($year, $month) {
+                $a->whereNotNull('verified_at')->whereYear('verified_at', $year);
+                if ($month > 0) {
+                    $a->whereMonth('verified_at', $month);
+                }
+            })->orWhere(function ($b) use ($year, $month) {
+                $b->whereNull('verified_at')->whereYear('created_at', $year);
+                if ($month > 0) {
+                    $b->whereMonth('created_at', $month);
+                }
+            });
+        });
     }
 }
 

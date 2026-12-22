@@ -117,7 +117,20 @@ class InvoiceRepository implements InvoiceRepositoryInterface
             $data = ['status' => $status];
 
             if ($status === 'lunas') {
-                $remaining = max(0.0, (float) $lockedInvoice->total_amount - (float) $lockedInvoice->paid_amount);
+                $recordedSuccess = (float) Payment::where('invoice_id', $lockedInvoice->id)
+                    ->where('status', 'success')
+                    ->sum('amount');
+                $remaining = max(0.0, (float) $lockedInvoice->total_amount - $recordedSuccess);
+
+                Payment::where('invoice_id', $lockedInvoice->id)
+                    ->where('status', 'pending')
+                    ->update([
+                        'status' => 'failed',
+                        'verified_at' => now(),
+                        'verified_by' => $verifiedBy,
+                        'reject_reason' => 'Ditutup otomatis karena tagihan ditandai lunas oleh admin.',
+                    ]);
+
                 if ($remaining > 0.0) {
                     Payment::create([
                         'invoice_id' => $lockedInvoice->id,
@@ -131,7 +144,7 @@ class InvoiceRepository implements InvoiceRepositoryInterface
                     ]);
                 }
 
-                $data['paid_amount'] = $lockedInvoice->total_amount;
+                $data['paid_amount'] = max((float) $lockedInvoice->total_amount, $recordedSuccess + $remaining);
                 $lockedInvoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
             } elseif ($status === 'belum_bayar') {
                 $manualPayments = Payment::where('invoice_id', $lockedInvoice->id)
@@ -146,7 +159,9 @@ class InvoiceRepository implements InvoiceRepositoryInterface
                     ->where('status', 'success')
                     ->sum('amount');
                 $data['paid_amount'] = $remainingSuccess;
-                if ($remainingSuccess > 0.0 && $remainingSuccess < (float) $lockedInvoice->total_amount) {
+                if ($remainingSuccess >= (float) $lockedInvoice->total_amount && (float) $lockedInvoice->total_amount > 0) {
+                    $data['status'] = 'lunas';
+                } elseif ($remainingSuccess > 0.0) {
                     $data['status'] = 'sebagian_dibayar';
                 }
             }

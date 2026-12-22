@@ -100,6 +100,13 @@ class ManualPaymentService
             $tenantName = $invoice->tenancy?->tenant_name ?? 'Penghuni';
 
             if ($action === 'approve') {
+                $recordedSuccess = (float) Payment::where('invoice_id', $invoice->id)
+                    ->where('status', 'success')
+                    ->sum('amount');
+                if ($invoice->status === 'lunas' || $recordedSuccess >= (float) $invoice->total_amount) {
+                    throw new InvalidArgumentException('Tagihan terkait sudah lunas sepenuhnya. Tolak bukti duplikat ini atau reset tagihan terlebih dahulu.');
+                }
+
                 $payment->update([
                     'status' => 'success',
                     'verified_at' => now(),
@@ -107,7 +114,7 @@ class ManualPaymentService
                     'notes' => $notes ?: 'Disetujui oleh admin.',
                 ]);
 
-                $newPaidAmount = (float) $invoice->paid_amount + (float) $payment->amount;
+                $newPaidAmount = $recordedSuccess + (float) $payment->amount;
                 $invoice->paid_amount = $newPaidAmount;
 
                 if ($newPaidAmount >= (float) $invoice->total_amount) {
@@ -175,7 +182,10 @@ class ManualPaymentService
                 throw new InvalidArgumentException('Tagihan sudah berstatus ' . strtoupper($invoice->status) . ' dan tidak dapat menerima pembayaran baru.');
             }
 
-            $remaining = max(0.0, (float) $invoice->total_amount - (float) $invoice->paid_amount);
+            $recordedSuccess = (float) Payment::where('invoice_id', $invoice->id)
+                ->where('status', 'success')
+                ->sum('amount');
+            $remaining = max(0.0, (float) $invoice->total_amount - $recordedSuccess);
             if ($remaining <= 0) {
                 throw new InvalidArgumentException('Sisa tagihan sudah Rp 0.');
             }
@@ -222,7 +232,7 @@ class ManualPaymentService
                 'notes' => !empty($data['notes']) ? trim((string) $data['notes']) : 'Dicatat langsung oleh admin pengelola.',
             ]);
 
-            $newPaidAmount = (float) $invoice->paid_amount + $amount;
+            $newPaidAmount = $recordedSuccess + $amount;
             $invoice->paid_amount = $newPaidAmount;
             if ($newPaidAmount >= (float) $invoice->total_amount) {
                 $invoice->status = 'lunas';
