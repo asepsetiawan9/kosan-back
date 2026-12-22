@@ -10,6 +10,7 @@ use App\Http\Requests\StoreTenancyRequest;
 use App\Http\Requests\UpdateTenancyRequest;
 use App\Http\Resources\TenancyResource;
 use App\Services\TenancyService;
+use App\Support\FilenameSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -25,9 +26,16 @@ class TenancyController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $filters = $request->only(['status', 'room_id', 'property_id', 'search']);
-        $tenancies = $this->tenancyService->getPaginatedTenancies($filters, (int) $request->get('per_page', 15));
+        $perPage = $request->boolean('all')
+            ? max(\App\Models\Tenancy::count(), 1)
+            : max(1, min((int) $request->get('per_page', 15), 200));
 
-        return TenancyResource::collection($tenancies);
+        $tenancies = $this->tenancyService->getPaginatedTenancies($filters, $perPage);
+        $summary = $this->tenancyService->getTenancySummary($filters);
+
+        return TenancyResource::collection($tenancies)->additional([
+            'summary' => $summary,
+        ]);
     }
 
     public function store(StoreTenancyRequest $request): JsonResponse
@@ -100,10 +108,14 @@ class TenancyController extends Controller
         }
 
         $mimeType = mime_content_type($filePath) ?: 'application/octet-stream';
+        $safeFilename = FilenameSanitizer::safeFilename(
+            $tenancy->document_original_name ?: basename($filePath),
+            'tenancy-document'
+        );
 
         return response()->file($filePath, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="' . ($tenancy->document_original_name ?: basename($filePath)) . '"',
+            'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
         ]);
     }
 }

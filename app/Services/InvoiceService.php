@@ -23,6 +23,11 @@ class InvoiceService
         return $this->invoiceRepository->getPaginated($filters, $perPage);
     }
 
+    public function getInvoiceSummary(array $filters = []): array
+    {
+        return $this->invoiceRepository->getSummary($filters);
+    }
+
     public function getInvoiceById(string $id): Invoice
     {
         $invoice = $this->invoiceRepository->findById($id);

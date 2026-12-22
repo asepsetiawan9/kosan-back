@@ -130,14 +130,14 @@ class DoorSearch
 
             if ($includeDescription) {
                 $rawPattern = '%' . mb_strtolower(trim($search)) . '%';
-                $q->orWhereRaw('LOWER(COALESCE(description, "")) LIKE ?', [$rawPattern]);
+                $q->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ?", [$rawPattern]);
             }
 
             if ($includeProperty) {
                 $rawPattern = '%' . mb_strtolower(trim($search)) . '%';
                 $q->orWhereHas('property', function (Builder $pq) use ($rawPattern) {
                     $pq->whereRaw('LOWER(name) LIKE ?', [$rawPattern])
-                        ->orWhereRaw('LOWER(COALESCE(city, "")) LIKE ?', [$rawPattern]);
+                        ->orWhereRaw("LOWER(COALESCE(city, '')) LIKE ?", [$rawPattern]);
                 });
             }
 

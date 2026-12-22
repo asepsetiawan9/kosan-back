@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\RejectBookingRequest;
 use App\Http\Resources\BookingResource;
 use App\Models\Booking;
 use App\Services\BookingService;
+use App\Support\FilenameSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -68,10 +69,17 @@ class BookingApprovalController extends Controller
         }
 
         $filePath = Storage::disk('local')->path($booking->ktp_file);
+        $mimeType = Storage::disk('local')->mimeType($booking->ktp_file) ?: 'application/octet-stream';
+        $ext = pathinfo($booking->ktp_file, PATHINFO_EXTENSION);
+        $safeFilename = FilenameSanitizer::safeFilename(
+            'ktp-' . $booking->id . ($ext !== '' ? '.' . $ext : ''),
+            'ktp-document'
+        );
 
         return response()->file($filePath, [
+            'Content-Type' => $mimeType,
             'Cache-Control' => 'no-cache, private',
-            'Content-Disposition' => 'inline; filename="ktp-' . $booking->id . '"',
+            'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
         ]);
     }
 

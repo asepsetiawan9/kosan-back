@@ -25,6 +25,12 @@ class AuthService
             ]);
         }
 
+        if (!$user->isAdmin()) {
+            throw ValidationException::withMessages([
+                'email' => ['Akses ditolak. Endpoint login ini hanya untuk Administrator.'],
+            ]);
+        }
+
         if (!$user->is_active) {
             throw ValidationException::withMessages([
                 'email' => ['Akun Anda sedang dinonaktifkan. Hubungi administrator utama.'],
@@ -43,6 +49,6 @@ class AuthService
 
     public function logout(User $user): void
     {
-        $user->currentAccessToken()->delete();
+        $user->currentAccessToken()?->delete();
     }
 }

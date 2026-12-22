@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\BillingLog;
 use App\Models\BillingTemplate;
 use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Tenancy;
 use App\Support\DoorSearch;
 use App\Support\PhoneNumber;
@@ -33,7 +34,8 @@ class BillingService
                     $q->orderBy('due_date', 'asc')->orderBy('created_at', 'desc');
                 },
                 'invoices.payments' => function ($q) {
-                    $q->whereIn('status', ['success', 'berhasil'])->latest();
+                    $q->whereIn('status', ['success', 'berhasil'])
+                        ->orderByRaw('COALESCE(verified_at, created_at) DESC');
                 },
             ])
             ->where('status', 'aktif');
@@ -74,19 +76,19 @@ class BillingService
                 $daysUntilDue = (int) $today->diffInDays($dueDate, false);
             }
 
-            // Find last successful payment date
-            $lastPaymentDate = null;
-            foreach ($tenancy->invoices as $inv) {
-                $lastPayment = $inv->payments->first();
-                if ($lastPayment) {
-                    $lastPaymentDate = Carbon::parse($lastPayment->created_at)->format('Y-m-d');
-                    break;
-                }
-            }
+            // Find last successful payment date using effective payment timestamp
+            $lastPayment = $tenancy->invoices
+                ->flatMap(fn (Invoice $inv) => $inv->payments)
+                ->sortByDesc(fn ($p) => $p->verified_at ?? $p->created_at)
+                ->first();
+
+            $lastPaymentDate = $lastPayment
+                ? Carbon::parse($lastPayment->verified_at ?? $lastPayment->created_at)->format('Y-m-d')
+                : null;
 
             $amount = $invoice
                 ? (float) $invoice->remaining_amount
-                : (float) ($tenancy->room?->base_price ?? 0);
+                : $tenancy->effective_monthly_rent;
 
             $tenantName = $tenancy->tenant_name ?: ($tenancy->user?->name ?? 'Penghuni');
             $tenantPhone = $tenancy->tenant_phone ?: ($tenancy->user?->phone ?? '');
@@ -154,7 +156,7 @@ class BillingService
     {
         $tenancy->loadMissing(['room.property', 'room.owner', 'user']);
 
-        $nominal = $invoice ? (float) $invoice->remaining_amount : (float) ($tenancy->room?->base_price ?? 0);
+        $nominal = $invoice ? (float) $invoice->remaining_amount : $tenancy->effective_monthly_rent;
         $formattedNominal = number_format($nominal, 0, ',', '.');
 
         $dueDate = null;
@@ -261,11 +263,24 @@ class BillingService
             }
         }
 
-        // Count invoices marked lunas in the current month
-        $currentMonth = Carbon::now()->format('Y-m');
-        $lunasBulanIni = Invoice::where('status', 'lunas')
-            ->where('updated_at', 'like', "{$currentMonth}%")
-            ->count();
+        // Count distinct lunas invoices with effective payments in the current month
+        $now = Carbon::now();
+        $lunasBulanIni = (int) Payment::query()
+            ->whereIn('status', ['success', 'berhasil'])
+            ->whereHas('invoice', fn ($q) => $q->where('status', 'lunas'))
+            ->where(function ($q) use ($now) {
+                $q->where(function ($a) use ($now) {
+                    $a->whereNotNull('verified_at')
+                        ->whereYear('verified_at', $now->year)
+                        ->whereMonth('verified_at', $now->month);
+                })->orWhere(function ($b) use ($now) {
+                    $b->whereNull('verified_at')
+                        ->whereYear('created_at', $now->year)
+                        ->whereMonth('created_at', $now->month);
+                });
+            })
+            ->distinct('invoice_id')
+            ->count('invoice_id');
 
         return [
             'jatuh_tempo_hari_ini' => $jatuhTempoHariIni,

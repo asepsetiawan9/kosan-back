@@ -159,6 +159,12 @@ class TenantExcelImportService
             $createdInvoices = 0;
 
             $adminUser = User::where('role', 'admin')->first();
+            $period = !empty($options['period']) && preg_match('/^\d{4}-\d{2}$/', (string) $options['period'])
+                ? (string) $options['period']
+                : '2026-08';
+            $periodMonth = Carbon::createFromFormat('Y-m', $period)->startOfMonth();
+            $periodCode = str_replace('-', '', $period);
+            $periodLabel = $periodMonth->translatedFormat('F Y');
 
             // Cache properties by owner name or create
             $propertyCache = [];
@@ -202,7 +208,7 @@ class TenantExcelImportService
 
                 $room->property_id = $property->id;
                 $room->name = "Kamar {$item['room_number']}";
-                $room->type = 'standard';
+                $room->type = 'standar';
                 $room->base_price = $item['base_price'] ?: 500000;
                 $room->description = "Lokasi: {$location}" . ($item['keterangan'] ? " | Keterangan: {$item['keterangan']}" : '');
                 $room->status = $item['status_kamar'];
@@ -233,9 +239,9 @@ class TenantExcelImportService
                             'name' => $item['nama_kontak'],
                             'phone' => $phone ?: '62800' . rand(1000000, 9999999),
                             'email' => strtolower($item['room_number']) . '.tenant@kosan.local',
-                            'password' => Hash::make('password123'),
+                            'password' => Hash::make(Str::random(12)),
                             'role' => 'penyewa',
-                            'must_change_password' => false,
+                            'must_change_password' => true,
                         ]);
                         $createdUsers++;
                     }
@@ -263,14 +269,14 @@ class TenantExcelImportService
 
                     // 3. Invoice if Belum Bayar (BB)
                     if ($item['is_unpaid'] && $item['tagihan_amount'] > 0) {
-                        $period = '2026-08';
                         $existingInvoice = Invoice::where('tenancy_id', $tenancy->id)
                             ->where('period', $period)
                             ->first();
 
                         if (!$existingInvoice) {
-                            $dueDate = Carbon::create(2026, 8, min((int) ($item['tempo'] ?: 1), 28))->toDateString();
-                            $invNum = 'INV/202608/' . $item['room_number'] . '/' . strtoupper(Str::random(4));
+                            $dueDay = min(max((int) ($item['tempo'] ?: 1), 1), $periodMonth->daysInMonth);
+                            $dueDate = $periodMonth->copy()->setDay($dueDay)->toDateString();
+                            $invNum = "INV/{$periodCode}/" . $item['room_number'] . '/' . strtoupper(Str::random(4));
 
                             $invoice = Invoice::create([
                                 'tenancy_id' => $tenancy->id,
@@ -284,7 +290,7 @@ class TenantExcelImportService
 
                             InvoiceItem::create([
                                 'invoice_id' => $invoice->id,
-                                'description' => "Tagihan Sewa Kamar {$item['room_number']} Periode Agustus 2026",
+                                'description' => "Tagihan Sewa Kamar {$item['room_number']} Periode {$periodLabel}",
                                 'amount' => $item['tagihan_amount'],
                                 'item_type' => 'sewa',
                             ]);
@@ -507,7 +513,10 @@ class TenantExcelImportService
             return 0.0;
         }
 
-        $clean = preg_replace('/[^\d]/', '', $str) ?? '';
+        $trimmed = preg_replace('/\s*,-$/', '', trim($str)) ?? trim($str);
+        $withoutDecimal = preg_replace('/[.,]\d{1,2}$/', '', $trimmed) ?? $trimmed;
+        $clean = preg_replace('/[^\d]/', '', $withoutDecimal) ?? '';
+
         return (float) $clean;
     }
 

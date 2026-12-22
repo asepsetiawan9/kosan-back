@@ -23,11 +23,11 @@ class PublicComplaintResource extends JsonResource
             'reporter_name' => $this->reporter_name,
             'reporter_phone' => $this->reporter_phone,
             'property_id' => $this->property_id,
-            'property' => $this->whenLoaded('property', fn() => [
+            'property' => $this->whenLoaded('property', fn() => $this->property ? [
                 'id' => $this->property->id,
                 'name' => $this->property->name,
                 'address' => $this->property->address,
-            ]),
+            ] : null),
             'room_number' => $this->room_number,
             'category' => $this->category,
             'description' => $this->description,

@@ -6,8 +6,8 @@ namespace App\Services;
 
 use App\Jobs\SendWhatsAppNotificationJob;
 use App\Models\PublicComplaint;
-use App\Models\User;
 use App\Repositories\Contracts\PublicComplaintRepositoryInterface;
+use App\Support\AdminContact;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
@@ -89,8 +89,10 @@ class PublicComplaintService
     protected function notifyAdmins(PublicComplaint $complaint): void
     {
         try {
-            $adminUser = User::where('role', 'admin')->first();
-            $adminPhone = $adminUser?->wa_number ?? $adminUser?->phone ?? '081234567890';
+            $adminPhone = AdminContact::whatsappNumber();
+            if ($adminPhone === '') {
+                return;
+            }
 
             $categoryLabel = match ($complaint->category) {
                 'fasilitas_rusak' => 'Fasilitas Rusak',

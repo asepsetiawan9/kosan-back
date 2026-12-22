@@ -10,6 +10,7 @@ use App\Http\Resources\TenantDocumentResource;
 use App\Models\TenantDocument;
 use App\Models\User;
 use App\Services\TenantDocumentService;
+use App\Support\FilenameSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -86,11 +87,15 @@ class AdminTenantDocumentController extends Controller
             return response()->json(['message' => 'File fisik dokumen tidak ditemukan di server.'], 404);
         }
 
-        $mimeType = $document->mime_type ?: mime_content_type($filePath);
+        $mimeType = $document->mime_type ?: mime_content_type($filePath) ?: 'application/octet-stream';
+        $safeFilename = FilenameSanitizer::safeFilename(
+            $document->original_filename ?: basename($filePath),
+            'tenant-document'
+        );
 
         return response()->file($filePath, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="' . ($document->original_filename ?: basename($filePath)) . '"',
+            'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
         ]);
     }
 
@@ -100,7 +105,7 @@ class AdminTenantDocumentController extends Controller
     public function tenants(Request $request): JsonResponse
     {
         $query = User::where('role', 'penyewa')
-            ->with(['tenancies.room', 'documents']);
+            ->with(['tenancies.room', 'documents.verifier']);
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -112,6 +117,32 @@ class AdminTenantDocumentController extends Controller
         }
 
         $tenants = $query->latest()->paginate(15);
+
+        $tenants->through(function (User $tenant) use ($request) {
+            return [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'email' => $tenant->email,
+                'phone' => $tenant->phone,
+                'nik' => $tenant->nik,
+                'role' => $tenant->role,
+                'is_active' => (bool) $tenant->is_active,
+                'created_at' => $tenant->created_at?->toIso8601String(),
+                'tenancies' => $tenant->tenancies->map(fn ($tenancy) => [
+                    'id' => $tenancy->id,
+                    'room_id' => $tenancy->room_id,
+                    'status' => $tenancy->status,
+                    'start_date' => $tenancy->start_date?->format('Y-m-d'),
+                    'end_date' => $tenancy->end_date?->format('Y-m-d'),
+                    'room' => $tenancy->room ? [
+                        'id' => $tenancy->room->id,
+                        'room_number' => $tenancy->room->room_number,
+                        'name' => $tenancy->room->name,
+                    ] : null,
+                ])->values(),
+                'documents' => TenantDocumentResource::collection($tenant->documents)->resolve($request),
+            ];
+        });
 
         return response()->json($tenants);
     }

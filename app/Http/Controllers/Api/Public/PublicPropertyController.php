@@ -26,6 +26,9 @@ class PublicPropertyController extends Controller
                 $q->publiclyVisible()
                     ->with(['facilities', 'primaryImage', 'images']);
             },
+        ])->withCount([
+            'rooms as all_rooms_count',
+            'rooms as available_rooms_count' => fn ($q) => $q->where('status', 'kosong'),
         ]);
 
         if ($request->filled('search')) {
@@ -46,7 +49,14 @@ class PublicPropertyController extends Controller
             $query->where('city', $request->query('city'));
         }
 
-        $properties = $query->orderBy('name', 'asc')->paginate(12);
+        $query->orderBy('name', 'asc');
+
+        if ($request->boolean('all')) {
+            return PublicPropertyResource::collection($query->get());
+        }
+
+        $perPage = min(max((int) $request->query('per_page', 12), 1), 200);
+        $properties = $query->paginate($perPage);
 
         return PublicPropertyResource::collection($properties);
     }
@@ -63,6 +73,9 @@ class PublicPropertyController extends Controller
                 $q->publiclyVisible()
                     ->with(['facilities', 'primaryImage', 'images']);
             },
+        ])->withCount([
+            'rooms as all_rooms_count',
+            'rooms as available_rooms_count' => fn ($q) => $q->where('status', 'kosong'),
         ])->find($id);
 
         if (!$property) {

@@ -7,6 +7,7 @@ namespace App\Http\Resources;
 use App\Services\BookingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 class BookingResource extends JsonResource
 {
@@ -23,6 +24,8 @@ class BookingResource extends JsonResource
             }
         }
 
+        $ktpMime = $this->resolveKtpMime();
+
         return [
             'id' => $this->id,
             'room_id' => $this->room_id,
@@ -38,6 +41,7 @@ class BookingResource extends JsonResource
             'expires_at' => $this->expires_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'ktp_preview_url' => $signedKtpUrl,
+            'ktp_mime' => $ktpMime,
             'room' => $this->whenLoaded('room', function () {
                 return [
                     'id' => $this->room->id,
@@ -46,7 +50,7 @@ class BookingResource extends JsonResource
                     'type' => $this->room->type,
                     'base_price' => (float) $this->room->base_price,
                     'status' => $this->room->status,
-                    'primary_image' => $this->room->primaryImage?->image_path,
+                    'primary_image' => $this->room->primaryImage?->url ?: $this->room->primaryImage?->image_path,
                     'property' => $this->room->relationLoaded('property') && $this->room->property ? [
                         'id' => $this->room->property->id,
                         'name' => $this->room->property->name,
@@ -65,5 +69,32 @@ class BookingResource extends JsonResource
                 });
             }),
         ];
+    }
+
+    private function resolveKtpMime(): ?string
+    {
+        $ktpPath = (string) ($this->ktp_file ?? '');
+        if ($ktpPath === '') {
+            return null;
+        }
+
+        try {
+            if (Storage::disk('local')->exists($ktpPath)) {
+                $detected = Storage::disk('local')->mimeType($ktpPath);
+                if (is_string($detected) && $detected !== '') {
+                    return $detected;
+                }
+            }
+        } catch (\Throwable) {
+            // Fall back to extension mapping
+        }
+
+        return match (strtolower(pathinfo($ktpPath, PATHINFO_EXTENSION))) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf',
+            'jpg', 'jpeg' => 'image/jpeg',
+            default => 'application/octet-stream',
+        };
     }
 }

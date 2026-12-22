@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
+use App\Support\AdminContact;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -41,10 +42,10 @@ class ManualPaymentService
             throw new InvalidArgumentException('Nominal pembayaran harus lebih besar dari 0.');
         }
 
-        // Generate safe randomized filename for sensitive financial proof
+        // Generate safe randomized filename for sensitive financial proof on private local disk
         $extension = $proofFile->getClientOriginalExtension() ?: 'jpg';
         $filename = 'proof_' . (string) Str::uuid() . '.' . $extension;
-        $path = $proofFile->storeAs('private/payment_proofs', $filename);
+        $path = $proofFile->storeAs('private/payment_proofs', $filename, 'local');
 
         return DB::transaction(function () use ($invoice, $amount, $path, $notes) {
             $payment = $this->paymentRepository->create([
@@ -61,13 +62,15 @@ class ManualPaymentService
                 'status' => 'menunggu_verifikasi',
             ]);
 
-            // Dispatch notification to admin WhatsApp
-            $adminPhone = config('app.admin_whatsapp', '081234567890');
-            $tenantName = $invoice->tenancy?->tenant_name ?? 'Penghuni';
-            $msg = "Halo Admin, penghuni {$tenantName} telah mengunggah bukti transfer manual untuk tagihan {$invoice->invoice_number} sebesar Rp " .
-                number_format($amount, 0, ',', '.') .
-                ". Silakan periksa dan verifikasi melalui dashboard admin.";
-            SendWhatsAppNotificationJob::dispatch($adminPhone, $msg, 'manual_payment_submitted');
+            // Dispatch notification to admin WhatsApp if configured
+            $adminPhone = AdminContact::whatsappNumber();
+            if ($adminPhone !== '') {
+                $tenantName = $invoice->tenancy?->tenant_name ?? 'Penghuni';
+                $msg = "Halo Admin, penghuni {$tenantName} telah mengunggah bukti transfer manual untuk tagihan {$invoice->invoice_number} sebesar Rp " .
+                    number_format($amount, 0, ',', '.') .
+                    ". Silakan periksa dan verifikasi melalui dashboard admin.";
+                SendWhatsAppNotificationJob::dispatch($adminPhone, $msg, 'manual_payment_submitted');
+            }
 
             return $payment;
         });
@@ -209,7 +212,7 @@ class ManualPaymentService
                 $proofSize = $proofFile->getSize();
                 $extension = $proofFile->getClientOriginalExtension() ?: 'jpg';
                 $filename = 'proof_' . (string) Str::uuid() . '.' . $extension;
-                $proofPath = $proofFile->storeAs('private/payment_proofs', $filename);
+                $proofPath = $proofFile->storeAs('private/payment_proofs', $filename, 'local');
             }
 
             $verifiedAt = !empty($data['paid_at'])
@@ -251,7 +254,14 @@ class ManualPaymentService
      */
     public function generateSignedProofUrl(Payment $payment): ?string
     {
-        if (!$payment->proof_file || !Storage::exists($payment->proof_file)) {
+        if (!$payment->proof_file) {
+            return null;
+        }
+
+        $exists = Storage::disk('local')->exists($payment->proof_file)
+            || Storage::disk('public')->exists($payment->proof_file);
+
+        if (!$exists) {
             return null;
         }
 

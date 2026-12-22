@@ -50,8 +50,9 @@ class GenerateMonthlyInvoicesCommand extends Command
         $skippedCount = 0;
 
         foreach ($activeTenancies as $tenancy) {
-            // Check if today matches billing_due_day unless --force is specified
-            if (!$force && (int) $tenancy->billing_due_day !== $currentDay) {
+            // Check if today matches effective billing_due_day (clamped for short months) unless --force
+            $effectiveDueDay = min(max((int) $tenancy->billing_due_day, 1), $today->daysInMonth);
+            if (!$force && $effectiveDueDay !== $currentDay) {
                 continue;
             }
 
@@ -66,7 +67,7 @@ class GenerateMonthlyInvoicesCommand extends Command
             }
 
             $room = $tenancy->room;
-            $basePrice = $room ? (float) $room->base_price : 0.0;
+            $basePrice = $tenancy->effective_monthly_rent;
             $periodMonth = Carbon::createFromFormat('Y-m', $period)->startOfMonth();
             $dueDay = min(max((int) $tenancy->billing_due_day, 1), $periodMonth->daysInMonth);
             $dueDate = $periodMonth->copy()->setDay($dueDay);
@@ -101,7 +102,7 @@ class GenerateMonthlyInvoicesCommand extends Command
                 if ($tenancy->tenant_phone) {
                     $msg = "Halo {$tenancy->tenant_name}, tagihan sewa kamar Anda untuk periode {$period} telah diterbitkan dengan nomor {$invoiceNumber} sebesar Rp " .
                         number_format($basePrice, 0, ',', '.') .
-                        ". Batas jatuh tempo: {$dueDate}. Silakan lakukan pembayaran melalui portal penghuni.";
+                        ". Batas jatuh tempo: {$dueDate->toDateString()}. Silakan lakukan pembayaran melalui portal penghuni.";
                     SendWhatsAppNotificationJob::dispatch($tenancy->tenant_phone, $msg, 'monthly_invoice_generated');
                 }
             });

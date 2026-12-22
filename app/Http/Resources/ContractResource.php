@@ -50,13 +50,14 @@ class ContractResource extends JsonResource
                     'start_date' => $this->tenancy->start_date?->format('Y-m-d'),
                     'end_date' => $this->tenancy->end_date?->format('Y-m-d'),
                     'billing_due_day' => $this->tenancy->billing_due_day,
+                    'monthly_rent' => $this->tenancy->effective_monthly_rent,
                     'deposit_amount' => (float) $this->tenancy->deposit_amount,
                     'deposit_status' => $this->tenancy->deposit_status,
                     'room' => $this->tenancy->room ? [
                         'id' => $this->tenancy->room->id,
                         'room_number' => $this->tenancy->room->room_number,
                         'type' => $this->tenancy->room->type,
-                        'price' => (float) $this->tenancy->room->base_price,
+                        'price' => $this->tenancy->effective_monthly_rent,
                         'base_price' => (float) $this->tenancy->room->base_price,
                     ] : null,
                 ];

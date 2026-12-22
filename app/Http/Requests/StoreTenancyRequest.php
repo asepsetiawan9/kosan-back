@@ -30,6 +30,7 @@ class StoreTenancyRequest extends FormRequest
             'start_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after:start_date'],
             'billing_due_day' => ['required', 'integer', 'min:1', 'max:31'],
+            'monthly_rent' => ['nullable', 'numeric', 'min:0'],
             'deposit_amount' => ['nullable', 'numeric', 'min:0'],
             'create_first_invoice' => ['nullable', 'boolean'],
         ];

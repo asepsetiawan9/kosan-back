@@ -61,13 +61,21 @@ class Property extends Model
 
     public function getTotalRoomsAttribute(): int
     {
-        return $this->relationLoaded('rooms') 
-            ? $this->rooms->count() 
+        if (array_key_exists('all_rooms_count', $this->attributes) && $this->attributes['all_rooms_count'] !== null) {
+            return (int) $this->attributes['all_rooms_count'];
+        }
+
+        return $this->relationLoaded('rooms')
+            ? $this->rooms->count()
             : $this->rooms()->count();
     }
 
     public function getAvailableRoomsAttribute(): int
     {
+        if (array_key_exists('available_rooms_count', $this->attributes) && $this->attributes['available_rooms_count'] !== null) {
+            return (int) $this->attributes['available_rooms_count'];
+        }
+
         return $this->relationLoaded('rooms')
             ? $this->rooms->where('status', 'kosong')->count()
             : $this->rooms()->where('status', 'kosong')->count();

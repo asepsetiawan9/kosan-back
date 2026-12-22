@@ -12,6 +12,7 @@ use App\Http\Resources\PaymentResource;
 use App\Models\Payment;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
 use App\Services\ManualPaymentService;
+use App\Support\FilenameSanitizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -173,18 +174,37 @@ class PaymentController extends Controller
     {
         $payment = Payment::find($id);
 
-        if (!$payment || !$payment->proof_file || !Storage::exists($payment->proof_file)) {
+        if (!$payment || !$payment->proof_file) {
             return response()->json([
                 'success' => false,
                 'message' => 'Berkas bukti pembayaran tidak ditemukan atau telah kedaluwarsa.',
             ], 404);
         }
 
-        $mimeType = Storage::mimeType($payment->proof_file) ?: 'application/octet-stream';
+        $diskName = match (true) {
+            Storage::disk('local')->exists($payment->proof_file) => 'local',
+            Storage::disk('public')->exists($payment->proof_file) => 'public',
+            default => null,
+        };
 
-        return Storage::response($payment->proof_file, null, [
+        if ($diskName === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas bukti pembayaran tidak ditemukan atau telah kedaluwarsa.',
+            ], 404);
+        }
+
+        $disk = Storage::disk($diskName);
+        $mimeType = $disk->mimeType($payment->proof_file) ?: 'application/octet-stream';
+        $ext = pathinfo($payment->proof_file, PATHINFO_EXTENSION);
+        $safeFilename = FilenameSanitizer::safeFilename(
+            'proof-' . $payment->id . ($ext !== '' ? '.' . $ext : ''),
+            'payment-proof'
+        );
+
+        return $disk->response($payment->proof_file, null, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="proof-' . $payment->id . '"',
+            'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
         ]);
     }
 

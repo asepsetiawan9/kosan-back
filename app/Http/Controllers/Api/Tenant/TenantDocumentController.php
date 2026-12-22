@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateNikRequest;
 use App\Http\Resources\TenantDocumentResource;
 use App\Models\TenantDocument;
 use App\Services\TenantDocumentService;
+use App\Support\FilenameSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -109,11 +110,15 @@ class TenantDocumentController extends Controller
             return response()->json(['message' => 'File fisik dokumen tidak ditemukan di server.'], 404);
         }
 
-        $mimeType = $document->mime_type ?: mime_content_type($filePath);
+        $mimeType = $document->mime_type ?: mime_content_type($filePath) ?: 'application/octet-stream';
+        $safeFilename = FilenameSanitizer::safeFilename(
+            $document->original_filename ?: basename($filePath),
+            'tenant-document'
+        );
 
         return response()->file($filePath, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="' . ($document->original_filename ?: basename($filePath)) . '"',
+            'Content-Disposition' => 'inline; filename="' . $safeFilename . '"',
         ]);
     }
 }

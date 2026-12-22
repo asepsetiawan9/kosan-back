@@ -6,12 +6,17 @@ namespace App\Services;
 
 use App\Jobs\SendWhatsAppNotificationJob;
 use App\Models\Booking;
+use App\Models\Invoice;
 use App\Models\Room;
 use App\Models\Tenancy;
+use App\Models\TenantDocument;
 use App\Models\User;
 use App\Repositories\Contracts\BookingRepositoryInterface;
+use App\Repositories\Contracts\InvoiceRepositoryInterface;
 use App\Repositories\Contracts\RoomRepositoryInterface;
 use App\Repositories\Contracts\TenancyRepositoryInterface;
+use App\Support\PhoneNumber;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +31,8 @@ class BookingService
     public function __construct(
         protected BookingRepositoryInterface $bookingRepository,
         protected RoomRepositoryInterface $roomRepository,
-        protected TenancyRepositoryInterface $tenancyRepository
+        protected TenancyRepositoryInterface $tenancyRepository,
+        protected InvoiceRepositoryInterface $invoiceRepository
     ) {}
 
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -101,26 +107,47 @@ class BookingService
             }
 
             // Cek atau buat user baru untuk calon penghuni
-            $user = User::where('phone', $booking->phone)
-                ->orWhere(function ($q) use ($booking) {
+            $normalizedPhone = PhoneNumber::normalize((string) $booking->phone);
+            $phoneCandidates = array_values(array_unique(array_filter([
+                $booking->phone,
+                $normalizedPhone,
+                str_starts_with($normalizedPhone, '62') ? '0' . substr($normalizedPhone, 2) : null,
+            ])));
+
+            $user = User::withTrashed()
+                ->where(function ($q) use ($phoneCandidates, $booking) {
+                    $q->whereIn('phone', $phoneCandidates);
                     if (!empty($booking->email)) {
-                        $q->where('email', $booking->email);
+                        $q->orWhere('email', $booking->email);
                     }
                 })
                 ->first();
 
-            if (!$user) {
+            if ($user) {
+                if (!$user->isTenant()) {
+                    throw ValidationException::withMessages([
+                        'booking' => ['Nomor HP atau email sudah terdaftar sebagai akun administrator dan tidak dapat digunakan untuk akun penghuni.'],
+                    ]);
+                }
+
+                if ($user->trashed()) {
+                    $user->restore();
+                }
+            } else {
                 $rawPhone = preg_replace('/[^0-9]/', '', $booking->phone);
                 $cleanEmail = $booking->email ?: "penghuni.{$rawPhone}@kosanku.local";
-                $defaultPassword = 'Kosan#' . substr($rawPhone, -4);
+                if (User::withTrashed()->where('email', $cleanEmail)->exists()) {
+                    $cleanEmail = "penghuni.{$rawPhone}." . Str::lower(Str::random(4)) . '@kosanku.local';
+                }
 
                 $user = User::create([
                     'name' => $booking->name,
                     'email' => $cleanEmail,
                     'phone' => $booking->phone,
-                    'password' => Hash::make($defaultPassword),
-                    'role' => 'penyewa',
+                    'password' => Hash::make(Str::password(10)),
+                    'role' => User::ROLE_TENANT,
                     'must_change_password' => true,
+                    'is_active' => true,
                 ]);
             }
 
@@ -137,24 +164,67 @@ class BookingService
                 'tenant_email' => $booking->email,
                 'start_date' => $booking->requested_move_in,
                 'billing_due_day' => 1,
+                'monthly_rent' => $effectiveRent,
                 'deposit_amount' => $effectiveRent,
                 'deposit_status' => 'ditahan',
                 'status' => 'aktif',
             ]);
 
+            // Buat tagihan bulan pertama sesuai harga sewa yang disepakati jika belum ada
+            $moveInDate = $booking->requested_move_in
+                ? Carbon::parse($booking->requested_move_in)
+                : Carbon::today();
+            $period = $moveInDate->format('Y-m');
+
+            if ($effectiveRent > 0 && !Invoice::where('tenancy_id', $tenancy->id)->where('period', $period)->exists()) {
+                $invoiceNumber = $this->invoiceRepository->generateInvoiceNumber($period);
+                $this->invoiceRepository->create([
+                    'tenancy_id' => $tenancy->id,
+                    'invoice_number' => $invoiceNumber,
+                    'period' => $period,
+                    'total_amount' => $effectiveRent,
+                    'paid_amount' => 0,
+                    'status' => 'belum_bayar',
+                    'due_date' => $moveInDate->copy()->addDays(3)->toDateString(),
+                ], [
+                    [
+                        'description' => "Biaya Sewa Kamar {$room->room_number} Periode " . $moveInDate->translatedFormat('F Y'),
+                        'amount' => $effectiveRent,
+                        'item_type' => 'sewa',
+                    ],
+                ]);
+            }
+
             // Sinkronisasi dokumen KTP dari booking ke tenant_documents
             if (!empty($booking->ktp_file)) {
-                $hasKtp = \App\Models\TenantDocument::where('user_id', $user->id)
+                $hasKtp = TenantDocument::where('user_id', $user->id)
                     ->where('document_type', 'ktp')
                     ->exists();
 
                 if (!$hasKtp) {
-                    \App\Models\TenantDocument::create([
+                    $ktpExtension = strtolower((string) pathinfo($booking->ktp_file, PATHINFO_EXTENSION)) ?: 'jpg';
+                    $ktpMime = Storage::disk('local')->exists($booking->ktp_file)
+                        ? (Storage::disk('local')->mimeType($booking->ktp_file) ?: null)
+                        : null;
+                    if (!$ktpMime) {
+                        $ktpMime = match ($ktpExtension) {
+                            'png' => 'image/png',
+                            'webp' => 'image/webp',
+                            'pdf' => 'application/pdf',
+                            default => 'image/jpeg',
+                        };
+                    }
+                    $ktpSize = Storage::disk('local')->exists($booking->ktp_file)
+                        ? Storage::disk('local')->size($booking->ktp_file)
+                        : null;
+
+                    TenantDocument::create([
                         'user_id' => $user->id,
                         'document_type' => 'ktp',
                         'file_path' => $booking->ktp_file,
-                        'original_filename' => 'KTP-' . $user->name . '.jpg',
-                        'mime_type' => 'image/jpeg',
+                        'original_filename' => 'KTP-' . $user->name . '.' . $ktpExtension,
+                        'mime_type' => $ktpMime,
+                        'file_size' => $ktpSize,
                         'is_verified' => true,
                         'verified_at' => now(),
                     ]);

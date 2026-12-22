@@ -23,9 +23,16 @@ class InvoiceController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $filters = $request->only(['status', 'period', 'tenancy_id', 'property_id', 'search']);
-        $invoices = $this->invoiceService->getPaginatedInvoices($filters, (int) $request->get('per_page', 15));
+        $perPage = $request->boolean('all')
+            ? max(\App\Models\Invoice::count(), 1)
+            : max(1, min((int) $request->get('per_page', 15), 200));
 
-        return InvoiceResource::collection($invoices);
+        $invoices = $this->invoiceService->getPaginatedInvoices($filters, $perPage);
+        $summary = $this->invoiceService->getInvoiceSummary($filters);
+
+        return InvoiceResource::collection($invoices)->additional([
+            'summary' => $summary,
+        ]);
     }
 
     public function store(StoreInvoiceRequest $request): JsonResponse

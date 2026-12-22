@@ -31,15 +31,29 @@ class RoomRepository implements RoomRepositoryInterface
             ->groupBy('status')
             ->pluck('total', 'status');
 
+        $typeQuery = Room::query();
+        $this->applyFilters($typeQuery, $filters, includeStatus: false);
+        $typeCounts = $typeQuery->select('type', DB::raw('COUNT(*) as total'))
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
         $kosong = (int) ($counts['kosong'] ?? 0);
+        $dipesan = (int) ($counts['dipesan'] ?? 0);
         $terisi = (int) ($counts['terisi'] ?? 0);
         $maintenance = (int) ($counts['maintenance'] ?? 0);
 
         return [
-            'total' => $kosong + $terisi + $maintenance,
+            'total' => $kosong + $dipesan + $terisi + $maintenance,
             'kosong' => $kosong,
+            'dipesan' => $dipesan,
             'terisi' => $terisi,
             'maintenance' => $maintenance,
+            'by_type' => [
+                'standar' => (int) ($typeCounts['standar'] ?? 0),
+                'deluxe' => (int) ($typeCounts['deluxe'] ?? 0),
+                'vip' => (int) ($typeCounts['vip'] ?? 0),
+                'paviliun' => (int) ($typeCounts['paviliun'] ?? 0),
+            ],
         ];
     }
 

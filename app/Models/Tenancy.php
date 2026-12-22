@@ -33,6 +33,7 @@ class Tenancy extends Model
         'start_date',
         'end_date',
         'billing_due_day',
+        'monthly_rent',
         'deposit_amount',
         'deposit_status',
         'status',
@@ -49,9 +50,15 @@ class Tenancy extends Model
             'checkout_date' => 'date',
             'tenant_birth_date' => 'date',
             'billing_due_day' => 'integer',
+            'monthly_rent' => 'decimal:2',
             'deposit_amount' => 'decimal:2',
             'deposit_deduction' => 'decimal:2',
         ];
+    }
+
+    public function getEffectiveMonthlyRentAttribute(): float
+    {
+        return (float) ($this->monthly_rent ?? $this->room?->base_price ?? 0);
     }
 
     public function room(): BelongsTo

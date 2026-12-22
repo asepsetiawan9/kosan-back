@@ -12,6 +12,7 @@ use App\Repositories\Contracts\InvoiceRepositoryInterface;
 use App\Support\DoorSearch;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -26,8 +27,61 @@ class InvoiceRepository implements InvoiceRepositoryInterface
             ->update(['status' => 'diingkari']);
 
         $query = Invoice::with(['tenancy.room.property', 'tenancy.room.owner', 'items', 'activePromise', 'paymentPromises']);
+        $this->applyFilters($query, $filters, includeStatus: true);
 
-        if (!empty($filters['status'])) {
+        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+    }
+
+    public function getSummary(array $filters = []): array
+    {
+        $query = Invoice::query();
+        $this->applyFilters($query, $filters, includeStatus: false);
+
+        $rows = $query->select(
+            'status',
+            DB::raw('COUNT(*) as cnt'),
+            DB::raw('COALESCE(SUM(total_amount), 0) as total_nominal'),
+            DB::raw('COALESCE(SUM(CASE WHEN total_amount > paid_amount THEN total_amount - paid_amount ELSE 0 END), 0) as remaining_nominal')
+        )
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
+
+        $belumBayar = (int) ($rows['belum_bayar']->cnt ?? 0);
+        $sebagian = (int) ($rows['sebagian_dibayar']->cnt ?? 0);
+        $menunggu = (int) ($rows['menunggu_verifikasi']->cnt ?? 0);
+        $terlambat = (int) ($rows['terlambat']->cnt ?? 0);
+        $lunas = (int) ($rows['lunas']->cnt ?? 0);
+
+        $unpaidRemaining = (float) ($rows['belum_bayar']->remaining_nominal ?? 0)
+            + (float) ($rows['sebagian_dibayar']->remaining_nominal ?? 0)
+            + (float) ($rows['menunggu_verifikasi']->remaining_nominal ?? 0)
+            + (float) ($rows['terlambat']->remaining_nominal ?? 0);
+
+        return [
+            'total' => (int) $rows->sum(fn ($r) => (int) $r->cnt),
+            'lunas' => $lunas,
+            'lunas_nominal' => (float) ($rows['lunas']->total_nominal ?? 0),
+            'belum_bayar' => $belumBayar,
+            'belum_bayar_nominal' => (float) ($rows['belum_bayar']->total_nominal ?? 0),
+            'belum_bayar_remaining_nominal' => (float) ($rows['belum_bayar']->remaining_nominal ?? 0),
+            'sebagian_dibayar' => $sebagian,
+            'sebagian_dibayar_nominal' => (float) ($rows['sebagian_dibayar']->total_nominal ?? 0),
+            'sebagian_dibayar_remaining_nominal' => (float) ($rows['sebagian_dibayar']->remaining_nominal ?? 0),
+            'menunggu_verifikasi' => $menunggu,
+            'menunggu_verifikasi_nominal' => (float) ($rows['menunggu_verifikasi']->total_nominal ?? 0),
+            'menunggu_verifikasi_remaining_nominal' => (float) ($rows['menunggu_verifikasi']->remaining_nominal ?? 0),
+            'terlambat' => $terlambat,
+            'terlambat_nominal' => (float) ($rows['terlambat']->total_nominal ?? 0),
+            'terlambat_remaining_nominal' => (float) ($rows['terlambat']->remaining_nominal ?? 0),
+            'unpaid_count' => $belumBayar + $sebagian + $menunggu + $terlambat,
+            'unpaid_remaining_nominal' => $unpaidRemaining,
+        ];
+    }
+
+    private function applyFilters(Builder $query, array $filters, bool $includeStatus = true): void
+    {
+        if ($includeStatus && !empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
@@ -56,8 +110,6 @@ class InvoiceRepository implements InvoiceRepositoryInterface
                     });
             });
         }
-
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
     }
 
     public function findById(string $id): ?Invoice
@@ -149,6 +201,11 @@ class InvoiceRepository implements InvoiceRepositoryInterface
             } elseif ($status === 'belum_bayar') {
                 $manualPayments = Payment::where('invoice_id', $lockedInvoice->id)
                     ->where('source', 'manual_admin')
+                    ->whereNull('proof_file')
+                    ->where(function ($q) {
+                        $q->where('notes', 'Ditandai lunas oleh admin pengelola.')
+                            ->orWhereNull('notes');
+                    })
                     ->get();
                 if ($manualPayments->isNotEmpty()) {
                     foreach ($manualPayments as $manualPayment) {

@@ -8,14 +8,43 @@ use App\Models\Tenancy;
 use App\Repositories\Contracts\TenancyRepositoryInterface;
 use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class TenancyRepository implements TenancyRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $query = Tenancy::with(['room.property', 'room.owner', 'invoices', 'user']);
+        $this->applyFilters($query, $filters, includeStatus: true);
 
-        if (!empty($filters['status'])) {
+        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+    }
+
+    public function getSummary(array $filters = []): array
+    {
+        $query = Tenancy::query();
+        $this->applyFilters($query, $filters, includeStatus: false);
+
+        $counts = $query->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $aktif = (int) ($counts['aktif'] ?? 0);
+        $selesai = (int) ($counts['selesai'] ?? 0);
+        $dibatalkan = (int) ($counts['dibatalkan'] ?? 0);
+
+        return [
+            'total' => $aktif + $selesai + $dibatalkan,
+            'aktif' => $aktif,
+            'selesai' => $selesai,
+            'dibatalkan' => $dibatalkan,
+        ];
+    }
+
+    private function applyFilters(Builder $query, array $filters, bool $includeStatus = true): void
+    {
+        if ($includeStatus && !empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
@@ -38,8 +67,6 @@ class TenancyRepository implements TenancyRepositoryInterface
                     ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
             });
         }
-
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
     }
 
     public function findById(string $id): ?Tenancy

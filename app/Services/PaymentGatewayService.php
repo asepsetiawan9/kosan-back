@@ -51,7 +51,7 @@ class PaymentGatewayService
         $serverKey = (string) config('services.midtrans.server_key', '');
         $isProduction = (bool) config('services.midtrans.is_production', false);
 
-        $clientKey = (string) config('services.midtrans.client_key', 'SB-Mid-client-TESTKEY123456789');
+        $clientKey = (string) config('services.midtrans.client_key', '');
         $snapToken = 'snap_' . md5($orderId . $serverKey);
         $redirectUrl = 'https://app.sandbox.midtrans.com/snap/v2/vtweb/' . $snapToken;
 
@@ -121,24 +121,42 @@ class PaymentGatewayService
 
         $serverKey = (string) config('services.midtrans.server_key', '');
 
-        // Verify signature if provided and serverKey configured
-        if ($provider === 'midtrans' && $providedSignature && $serverKey) {
-            $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
-            if (!hash_equals($expectedSignature, $providedSignature)) {
-                Log::warning('[WEBHOOK FORBIDDEN] Invalid Midtrans signature key', [
-                    'order_id' => $orderId,
-                    'provided' => $providedSignature,
-                    'expected' => $expectedSignature,
-                ]);
-                throw new AuthorizationException('Signature webhook tidak valid.');
-            }
+        if ($provider !== 'midtrans') {
+            Log::warning('[WEBHOOK FORBIDDEN] Unsupported or unverified payment webhook provider', [
+                'provider' => $provider,
+                'order_id' => $orderId,
+            ]);
+            throw new AuthorizationException("Provider webhook '{$provider}' tidak didukung.");
+        }
+
+        if ($serverKey === '') {
+            Log::error('[WEBHOOK FORBIDDEN] Midtrans server key is not configured.', [
+                'order_id' => $orderId,
+            ]);
+            throw new AuthorizationException('Konfigurasi signature webhook belum tersedia.');
+        }
+
+        if ($providedSignature === '') {
+            Log::warning('[WEBHOOK FORBIDDEN] Missing Midtrans signature key', [
+                'order_id' => $orderId,
+            ]);
+            throw new AuthorizationException('Signature webhook tidak ditemukan.');
+        }
+
+        $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+        if (!hash_equals($expectedSignature, $providedSignature)) {
+            Log::warning('[WEBHOOK FORBIDDEN] Invalid Midtrans signature key', [
+                'order_id' => $orderId,
+            ]);
+            throw new AuthorizationException('Signature webhook tidak valid.');
         }
 
         $payment = $this->paymentRepository->findByGatewayTransactionId($provider, $orderId);
 
         if (!$payment) {
-            // Check if transaction exists under id directly
-            $payment = $this->paymentRepository->findById($orderId);
+            // Check if transaction exists under id directly (must still be a gateway payment)
+            $candidate = $this->paymentRepository->findById($orderId);
+            $payment = ($candidate && $candidate->method === 'gateway') ? $candidate : null;
             if (!$payment) {
                 Log::warning("[WEBHOOK NOT FOUND] Payment record with order {$orderId} not found.");
                 return [
@@ -171,11 +189,14 @@ class PaymentGatewayService
 
                 $invoice = Invoice::query()->lockForUpdate()->find($payment->invoice_id);
                 if ($invoice) {
-                    $newPaidAmount = (float) $invoice->paid_amount + (float) $payment->amount;
-                    $invoice->paid_amount = $newPaidAmount;
+                    $recordedSuccess = (float) Payment::where('invoice_id', $invoice->id)
+                        ->where('status', 'success')
+                        ->sum('amount');
+                    $invoice->paid_amount = $recordedSuccess;
 
-                    if ($newPaidAmount >= (float) $invoice->total_amount) {
+                    if ($recordedSuccess >= (float) $invoice->total_amount) {
                         $invoice->status = 'lunas';
+                        $invoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
                     } else {
                         $invoice->status = 'sebagian_dibayar';
                     }

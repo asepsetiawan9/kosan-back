@@ -51,7 +51,7 @@ class ContractRepository implements ContractRepositoryInterface
 
     public function create(array $data): Contract
     {
-        return Contract::create($data);
+        return Contract::create($data)->load(['tenancy.room', 'tenancy.user']);
     }
 
     public function update(Contract $contract, array $data): bool

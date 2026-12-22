@@ -9,6 +9,7 @@ use App\Models\Complaint;
 use App\Models\Tenancy;
 use App\Models\User;
 use App\Repositories\Contracts\ComplaintRepositoryInterface;
+use App\Support\AdminContact;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -78,15 +79,16 @@ class ComplaintService
         ]);
 
         // Dispatch notifikasi WhatsApp ke admin
-        $adminUser = User::where('role', 'admin')->first();
-        $adminPhone = $adminUser?->phone ?? '081234567890';
-        $roomName = $activeTenancy->room ? "Kamar {$activeTenancy->room->room_number}" : "Kamar Aktif";
+        $adminPhone = AdminContact::whatsappNumber();
+        if ($adminPhone !== '') {
+            $roomName = $activeTenancy->room ? "Kamar {$activeTenancy->room->room_number}" : "Kamar Aktif";
 
-        SendWhatsAppNotificationJob::dispatch(
-            $adminPhone,
-            "Tiket Aduan Baru Masuk!\nPenghuni: {$user->name} ({$roomName})\nKategori: {$complaint->category}\nKeluhan: {$complaint->description}",
-            'new_complaint'
-        );
+            SendWhatsAppNotificationJob::dispatch(
+                $adminPhone,
+                "Tiket Aduan Baru Masuk!\nPenghuni: {$user->name} ({$roomName})\nKategori: {$complaint->category}\nKeluhan: {$complaint->description}",
+                'new_complaint'
+            );
+        }
 
         return $complaint->fresh(['tenancy.room']);
     }

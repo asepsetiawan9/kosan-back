@@ -51,7 +51,13 @@ class BillingController extends Controller
         
         $invoice = null;
         if (!empty($validated['invoice_id'])) {
-            $invoice = Invoice::find($validated['invoice_id']);
+            $invoice = Invoice::where('tenancy_id', $tenancy->id)->find($validated['invoice_id']);
+            if (!$invoice) {
+                return response()->json([
+                    'message' => 'Tagihan tidak sesuai dengan masa sewa penghuni yang dipilih.',
+                    'errors' => ['invoice_id' => ['Tagihan tidak termasuk dalam data sewa penghuni ini.']],
+                ], 422);
+            }
         } else {
             $invoice = $tenancy->invoices()
                 ->whereIn('status', ['belum_bayar', 'sebagian_dibayar', 'terlambat', 'lewat_jatuh_tempo', 'menunggu_verifikasi'])

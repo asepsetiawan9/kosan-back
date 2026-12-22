@@ -9,6 +9,7 @@ use App\Http\Resources\ContractResource;
 use App\Models\Tenancy;
 use App\Repositories\Contracts\ContractRepositoryInterface;
 use App\Services\ContractPdfService;
+use App\Support\FilenameSanitizer;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,7 +79,10 @@ class ContractController extends Controller
             return response()->json(['message' => 'Berkas PDF belum selesai di-generate.'], 404);
         }
 
-        $filename = "kontrak-sewa-{$contract->contract_number}.pdf";
+        $filename = FilenameSanitizer::safeFilename(
+            "kontrak-sewa-{$contract->contract_number}.pdf",
+            'kontrak-sewa.pdf'
+        );
 
         return response()->file($filePath, [
             'Content-Type' => 'application/pdf',

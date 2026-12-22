@@ -17,6 +17,7 @@ class ImportTenantsFromExcelCommand extends Command
      */
     protected $signature = 'import:tenants-from-excel 
                             {filepath? : Path ke berkas Excel (.xlsx / .xls)} 
+                            {--period= : Periode tagihan YYYY-MM (default bulan berjalan)}
                             {--dry-run : Uji coba pemetaan data tanpa menulis ke database}
                             {--force : Jalankan impor ke database tanpa konfirmasi}';
 
@@ -176,7 +177,8 @@ class ImportTenantsFromExcelCommand extends Command
         $this->info("⏳ Menyimpan data ke basis data...");
 
         try {
-            $res = $importService->executeImport($rows);
+            $period = $this->option('period') ?: now()->format('Y-m');
+            $res = $importService->executeImport($rows, ['period' => $period]);
 
             $this->newLine();
             $this->info("✅ IMPOR DATA SELESAI DENGAN SUKSES!");

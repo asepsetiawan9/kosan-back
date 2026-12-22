@@ -10,6 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 interface InvoiceRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function getSummary(array $filters = []): array;
     public function findById(string $id): ?Invoice;
     public function create(array $data, array $items = []): Invoice;
     public function update(Invoice $invoice, array $data, array $items = []): Invoice;

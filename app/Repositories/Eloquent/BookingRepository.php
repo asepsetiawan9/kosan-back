@@ -14,12 +14,12 @@ class BookingRepository implements BookingRepositoryInterface
 {
     public function findById(string $id): ?Booking
     {
-        return Booking::with(['room.images', 'room.facilities', 'negotiations'])->find($id);
+        return Booking::with(['room.images', 'room.primaryImage', 'room.facilities', 'negotiations'])->find($id);
     }
 
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Booking::with(['room.images', 'room.facilities', 'room.property', 'negotiations'])
+        $query = Booking::with(['room.images', 'room.primaryImage', 'room.facilities', 'room.property', 'negotiations'])
             ->orderBy('created_at', 'desc');
 
         if (!empty($filters['status'])) {
@@ -52,7 +52,7 @@ class BookingRepository implements BookingRepositoryInterface
     public function update(Booking $booking, array $data): Booking
     {
         $booking->update($data);
-        return $booking->fresh(['room.images', 'room.facilities', 'negotiations']);
+        return $booking->fresh(['room.images', 'room.primaryImage', 'room.facilities', 'negotiations']);
     }
 
     public function delete(Booking $booking): bool

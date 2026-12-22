@@ -152,7 +152,7 @@ class ReportService
         $propertiesQuery = Property::with([
             'rooms.owner',
             'rooms.activeTenancy',
-            'rooms.tenancies.invoices',
+            'rooms.tenancies' => fn ($q) => $q->withTrashed()->with('invoices'),
         ]);
 
         if (!empty($propertyId)) {
@@ -200,7 +200,11 @@ class ReportService
         }
 
         if (empty($propertyId)) {
-            $unassignedRooms = Room::with(['owner', 'activeTenancy', 'tenancies.invoices'])
+            $unassignedRooms = Room::with([
+                'owner',
+                'activeTenancy',
+                'tenancies' => fn ($q) => $q->withTrashed()->with('invoices'),
+            ])
                 ->whereNull('property_id')
                 ->orderBy('room_number', 'asc')
                 ->get();
@@ -244,6 +248,7 @@ class ReportService
         $occupiedRooms = array_sum(array_column($groups, 'occupied_rooms'));
         $availableRooms = array_sum(array_column($groups, 'available_rooms'));
         $maintenanceRooms = array_sum(array_column($groups, 'maintenance_rooms'));
+        $rentableRooms = $totalRooms - $maintenanceRooms;
         $grandInvoiced = (float) array_sum(array_column($groups, 'total_invoiced'));
         $grandCollected = (float) array_sum(array_column($groups, 'total_collected'));
         $grandUncollected = (float) array_sum(array_column($groups, 'total_uncollected'));
@@ -257,7 +262,7 @@ class ReportService
                 'occupied_rooms' => $occupiedRooms,
                 'available_rooms' => $availableRooms,
                 'maintenance_rooms' => $maintenanceRooms,
-                'occupancy_rate' => $totalRooms > 0 ? round(($occupiedRooms / $totalRooms) * 100, 1) : 0.0,
+                'occupancy_rate' => $rentableRooms > 0 ? round(($occupiedRooms / $rentableRooms) * 100, 1) : 0.0,
                 'total_invoiced' => $grandInvoiced,
                 'total_collected' => $grandCollected,
                 'total_uncollected' => $grandUncollected,
@@ -282,7 +287,12 @@ class ReportService
         [, , $periodPrefix] = $this->resolvePeriod($month, $year);
         $trimmedSearch = trim((string) ($search ?? ''));
 
-        $ownersQuery = Owner::with(['rooms.property', 'rooms.owner', 'rooms.activeTenancy', 'rooms.tenancies.invoices']);
+        $ownersQuery = Owner::with([
+            'rooms.property',
+            'rooms.owner',
+            'rooms.activeTenancy',
+            'rooms.tenancies' => fn ($q) => $q->withTrashed()->with('invoices'),
+        ]);
         if (!empty($ownerId)) {
             $ownersQuery->where('id', $ownerId);
         }
@@ -472,8 +482,11 @@ class ReportService
 
             $lastSuccessPayment = $inv->payments
                 ->where('status', 'success')
-                ->sortByDesc('created_at')
+                ->sortByDesc(fn ($p) => $p->verified_at ?? $p->created_at)
                 ->first();
+
+            $paidAt = ($lastSuccessPayment?->verified_at ?? $lastSuccessPayment?->created_at)?->format('Y-m-d')
+                ?? $inv->updated_at?->format('Y-m-d');
 
             $room = $inv->tenancy?->room;
             $items[] = [
@@ -483,7 +496,7 @@ class ReportService
                 'status' => $inv->status,
                 'total_amount' => (float) $inv->total_amount,
                 'collected_amount' => $collectedAmount,
-                'paid_at' => $lastSuccessPayment?->created_at?->format('Y-m-d') ?? $inv->updated_at?->format('Y-m-d'),
+                'paid_at' => $paidAt,
                 'payment_method' => $lastSuccessPayment?->method ?? 'admin_manual',
                 'tenant_name' => $inv->tenancy?->tenant_name,
                 'tenant_phone' => $inv->tenancy?->tenant_phone,
@@ -740,6 +753,7 @@ class ReportService
         }
 
         $totalRooms = count($rows);
+        $rentableRooms = $totalRooms - $maintenance;
 
         return [
             'rows' => $rows,
@@ -747,7 +761,7 @@ class ReportService
             'occupied_rooms' => $occupied,
             'available_rooms' => $available,
             'maintenance_rooms' => $maintenance,
-            'occupancy_rate' => $totalRooms > 0 ? round(($occupied / $totalRooms) * 100, 1) : 0.0,
+            'occupancy_rate' => $rentableRooms > 0 ? round(($occupied / $rentableRooms) * 100, 1) : 0.0,
             'invoiced' => $totalInvoiced,
             'collected' => $totalCollected,
             'uncollected' => $totalUncollected,

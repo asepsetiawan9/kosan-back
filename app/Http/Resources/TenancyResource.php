@@ -32,6 +32,8 @@ class TenancyResource extends JsonResource
             'start_date' => $this->start_date?->format('Y-m-d'),
             'end_date' => $this->end_date?->format('Y-m-d'),
             'billing_due_day' => $this->billing_due_day,
+            'monthly_rent' => $this->monthly_rent !== null ? (float) $this->monthly_rent : null,
+            'effective_monthly_rent' => $this->effective_monthly_rent,
             'deposit_amount' => (float) $this->deposit_amount,
             'deposit_status' => $this->deposit_status,
             'status' => $this->status,

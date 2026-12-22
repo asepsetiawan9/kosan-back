@@ -75,6 +75,12 @@ class RoomService
             ]);
         }
 
+        if (isset($data['status']) && $data['status'] === 'terisi' && !$this->tenancyRepository->hasActiveTenancy($room->id)) {
+            throw ValidationException::withMessages([
+                'status' => ['Status Terisi hanya dapat diatur melalui pendaftaran penghuni atau persetujuan booking aktif.'],
+            ]);
+        }
+
         return DB::transaction(function () use ($room, $data, $facilityIds) {
             $updatedRoom = $this->roomRepository->update($room, $data);
 
