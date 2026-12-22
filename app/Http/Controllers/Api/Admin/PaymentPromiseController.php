@@ -9,6 +9,7 @@ use App\Http\Requests\StorePaymentPromiseRequest;
 use App\Http\Resources\PaymentPromiseResource;
 use App\Models\Invoice;
 use App\Models\PaymentPromise;
+use App\Support\DoorSearch;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class PaymentPromiseController extends Controller
             ->whereHas('invoice', fn ($q) => $q->where('status', '!=', 'lunas'))
             ->update(['status' => 'diingkari']);
 
-        $query = PaymentPromise::with(['invoice', 'tenancy.room'])
+        $query = PaymentPromise::with(['invoice', 'tenancy.room.property'])
             ->orderBy('promised_date', 'asc')
             ->orderBy('created_at', 'desc');
 
@@ -33,12 +34,18 @@ class PaymentPromiseController extends Controller
             $query->where('status', $request->string('status')->toString());
         }
 
+        if ($request->filled('property_id')) {
+            $propertyId = $request->string('property_id')->toString();
+            $query->whereHas('tenancy.room', fn ($rq) => $rq->where('property_id', $propertyId));
+        }
+
         if ($request->filled('search')) {
-            $search = $request->string('search')->toString();
+            $search = trim($request->string('search')->toString());
             $query->where(function ($q) use ($search) {
                 $q->whereHas('tenancy', function ($tq) use ($search) {
                     $tq->where('tenant_name', 'like', "%{$search}%")
-                        ->orWhere('tenant_phone', 'like', "%{$search}%");
+                        ->orWhere('tenant_phone', 'like', "%{$search}%")
+                        ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
                 })->orWhereHas('invoice', function ($iq) use ($search) {
                     $iq->where('invoice_number', 'like', "%{$search}%");
                 });

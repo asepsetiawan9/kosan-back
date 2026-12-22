@@ -7,6 +7,7 @@ namespace App\Repositories\Eloquent;
 use App\Models\Room;
 use App\Models\RoomImage;
 use App\Repositories\Contracts\RoomRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -61,11 +62,20 @@ class RoomRepository implements RoomRepositoryInterface
         }
 
         if (!empty($filters['search'])) {
-            $search = $filters['search'];
+            $search = trim((string) $filters['search']);
             $query->where(function ($q) use ($search) {
-                $q->where('room_number', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                DoorSearch::applyRoomConstraint(
+                    $q,
+                    $search,
+                    includeProperty: true,
+                    includeOwner: true,
+                    includeDescription: true
+                );
+
+                $q->orWhereHas('activeTenancy', function ($tq) use ($search) {
+                    $tq->where('tenant_name', 'like', "%{$search}%")
+                        ->orWhere('tenant_phone', 'like', "%{$search}%");
+                });
             });
         }
     }

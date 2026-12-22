@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Public;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicRoomResource;
 use App\Models\Room;
+use App\Support\DoorSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -49,12 +50,12 @@ class PublicRoomController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = '%' . $request->query('search') . '%';
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', $search)
-                    ->orWhere('room_number', 'like', $search)
-                    ->orWhere('description', 'like', $search);
-            });
+            DoorSearch::applyRoomConstraint(
+                $query,
+                (string) $request->query('search'),
+                includeProperty: true,
+                includeDescription: true
+            );
         }
 
         if ($request->filled('facility_ids')) {

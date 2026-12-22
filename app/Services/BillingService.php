@@ -8,6 +8,7 @@ use App\Models\BillingLog;
 use App\Models\BillingTemplate;
 use App\Models\Invoice;
 use App\Models\Tenancy;
+use App\Support\DoorSearch;
 use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -32,7 +33,7 @@ class BillingService
                     $q->orderBy('due_date', 'asc')->orderBy('created_at', 'desc');
                 },
                 'invoices.payments' => function ($q) {
-                    $q->where('status', 'berhasil')->latest();
+                    $q->whereIn('status', ['success', 'berhasil'])->latest();
                 },
             ])
             ->where('status', 'aktif');
@@ -49,7 +50,7 @@ class BillingService
         $targets = $tenancies->map(function (Tenancy $tenancy) use ($today) {
             // Find the most urgent unpaid invoice or the latest invoice
             $unpaidInvoice = $tenancy->invoices->first(function (Invoice $inv) {
-                return in_array($inv->status, ['belum_bayar', 'sebagian_dibayar', 'lewat_jatuh_tempo', 'menunggu_verifikasi'], true);
+                return in_array($inv->status, ['belum_bayar', 'sebagian_dibayar', 'terlambat', 'lewat_jatuh_tempo', 'menunggu_verifikasi'], true);
             });
 
             $invoice = $unpaidInvoice ?: $tenancy->invoices->first();
@@ -121,7 +122,8 @@ class BillingService
                     return $target['days_until_due'] !== null && $target['days_until_due'] > 0 && $target['days_until_due'] <= 3;
                 }
                 if ($status === 'tunggakan') {
-                    return ($target['days_until_due'] !== null && $target['days_until_due'] < 0) || $target['invoice_status'] === 'lewat_jatuh_tempo';
+                    return ($target['days_until_due'] !== null && $target['days_until_due'] < 0)
+                        || in_array($target['invoice_status'], ['terlambat', 'lewat_jatuh_tempo'], true);
                 }
                 if ($status === 'lunas') {
                     return $target['invoice_status'] === 'lunas';
@@ -132,12 +134,13 @@ class BillingService
 
         // Search filter
         if (!empty($filters['search'])) {
-            $keyword = mb_strtolower(trim($filters['search']));
-            $targets = $targets->filter(function ($t) use ($keyword) {
+            $rawSearch = trim((string) $filters['search']);
+            $keyword = mb_strtolower($rawSearch);
+            $targets = $targets->filter(function ($t) use ($keyword, $rawSearch) {
                 return str_contains(mb_strtolower($t['tenant_name']), $keyword)
                     || str_contains(mb_strtolower($t['tenant_phone']), $keyword)
-                    || str_contains(mb_strtolower($t['room_number']), $keyword)
-                    || str_contains(mb_strtolower($t['location']), $keyword);
+                    || str_contains(mb_strtolower($t['location']), $keyword)
+                    || DoorSearch::matches($t['room_number'] . ' ' . $t['room_name'], $rawSearch);
             });
         }
 
@@ -253,7 +256,7 @@ class BillingService
                 $jatuhTempoHariIni++;
             } elseif ($target['days_until_due'] !== null && $target['days_until_due'] > 0 && $target['days_until_due'] <= 3) {
                 $mendekati++;
-            } elseif (($target['days_until_due'] !== null && $target['days_until_due'] < 0) || $target['invoice_status'] === 'lewat_jatuh_tempo') {
+            } elseif (($target['days_until_due'] !== null && $target['days_until_due'] < 0) || in_array($target['invoice_status'], ['terlambat', 'lewat_jatuh_tempo'], true)) {
                 $tunggakan++;
             }
         }
@@ -308,6 +311,18 @@ class BillingService
 
         if (!empty($filters['channel'])) {
             $query->where('channel', $filters['channel']);
+        }
+
+        if (!empty($filters['search'])) {
+            $search = trim((string) $filters['search']);
+            $query->where(function ($q) use ($search) {
+                $q->where('phone_target', 'like', "%{$search}%")
+                    ->orWhere('rendered_msg', 'like', "%{$search}%")
+                    ->orWhereHas('tenancy', function ($tq) use ($search) {
+                        $tq->where('tenant_name', 'like', "%{$search}%")
+                            ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
+                    });
+            });
         }
 
         return $query->paginate($perPage);

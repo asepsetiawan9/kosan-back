@@ -22,7 +22,7 @@ class InvoiceController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $filters = $request->only(['status', 'period', 'tenancy_id']);
+        $filters = $request->only(['status', 'period', 'tenancy_id', 'property_id', 'search']);
         $invoices = $this->invoiceService->getPaginatedInvoices($filters, (int) $request->get('per_page', 15));
 
         return InvoiceResource::collection($invoices);

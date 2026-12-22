@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Public;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicPropertyResource;
 use App\Models\Property;
+use App\Support\DoorSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -28,11 +29,16 @@ class PublicPropertyController extends Controller
         ]);
 
         if ($request->filled('search')) {
-            $search = '%' . $request->query('search') . '%';
-            $query->where(function ($q) use ($search) {
+            $rawSearch = trim((string) $request->query('search'));
+            $search = '%' . $rawSearch . '%';
+            $query->where(function ($q) use ($search, $rawSearch) {
                 $q->where('name', 'like', $search)
                     ->orWhere('address', 'like', $search)
-                    ->orWhere('city', 'like', $search);
+                    ->orWhere('city', 'like', $search)
+                    ->orWhereHas('rooms', function ($rq) use ($rawSearch) {
+                        $rq->publiclyVisible();
+                        DoorSearch::applyRoomConstraint($rq, $rawSearch);
+                    });
             });
         }
 

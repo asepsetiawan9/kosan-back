@@ -6,6 +6,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Complaint;
 use App\Repositories\Contracts\ComplaintRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -40,16 +41,13 @@ class ComplaintRepository implements ComplaintRepositoryInterface
         }
 
         if (!empty($filters['search'])) {
-            $search = $filters['search'];
+            $search = trim((string) $filters['search']);
             $query->where(function ($q) use ($search) {
                 $q->where('description', 'like', "%{$search}%")
                     ->orWhereHas('tenancy', function ($tq) use ($search) {
                         $tq->where('tenant_name', 'like', "%{$search}%")
                             ->orWhere('tenant_phone', 'like', "%{$search}%")
-                            ->orWhereHas('room', function ($rq) use ($search) {
-                                $rq->where('room_number', 'like', "%{$search}%")
-                                    ->orWhere('name', 'like', "%{$search}%");
-                            });
+                            ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
                     });
             });
         }

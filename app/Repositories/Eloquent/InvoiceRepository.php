@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\PaymentPromise;
 use App\Repositories\Contracts\InvoiceRepositoryInterface;
+use App\Support\DoorSearch;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class InvoiceRepository implements InvoiceRepositoryInterface
             ->whereHas('invoice', fn ($q) => $q->where('status', '!=', 'lunas'))
             ->update(['status' => 'diingkari']);
 
-        $query = Invoice::with(['tenancy.room.owner', 'items', 'activePromise', 'paymentPromises']);
+        $query = Invoice::with(['tenancy.room.property', 'tenancy.room.owner', 'items', 'activePromise', 'paymentPromises']);
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -35,6 +36,24 @@ class InvoiceRepository implements InvoiceRepositoryInterface
 
         if (!empty($filters['tenancy_id'])) {
             $query->where('tenancy_id', $filters['tenancy_id']);
+        }
+
+        if (!empty($filters['property_id'])) {
+            $propertyId = $filters['property_id'];
+            $query->whereHas('tenancy.room', fn ($rq) => $rq->where('property_id', $propertyId));
+        }
+
+        if (!empty($filters['search'])) {
+            $search = trim((string) $filters['search']);
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhere('period', 'like', "%{$search}%")
+                    ->orWhereHas('tenancy', function ($tq) use ($search) {
+                        $tq->where('tenant_name', 'like', "%{$search}%")
+                            ->orWhere('tenant_phone', 'like', "%{$search}%")
+                            ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
+                    });
+            });
         }
 
         return $query->orderBy('created_at', 'desc')->paginate($perPage);

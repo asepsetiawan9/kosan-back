@@ -23,18 +23,45 @@ class ReportController extends Controller
     public function income(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'month' => ['nullable', 'integer', 'between:1,12'],
+            'month' => ['nullable', 'integer', 'between:0,12'],
             'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'property_id' => ['nullable', 'uuid'],
         ]);
 
         $month = isset($validated['month']) ? (int) $validated['month'] : null;
         $year = isset($validated['year']) ? (int) $validated['year'] : null;
 
-        $summary = $this->reportService->getFinancialSummary($month, $year);
+        $summary = $this->reportService->getFinancialSummary(
+            $month,
+            $year,
+            $validated['property_id'] ?? null
+        );
 
         return response()->json([
             'data' => $summary,
         ]);
+    }
+
+    /**
+     * Laporan per Kosan / Properti beserta rincian per nomor pintu.
+     */
+    public function properties(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:0,12'],
+            'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'property_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $data = $this->reportService->getPropertiesReport(
+            isset($validated['month']) ? (int) $validated['month'] : null,
+            isset($validated['year']) ? (int) $validated['year'] : null,
+            $validated['property_id'] ?? null,
+            $validated['search'] ?? null
+        );
+
+        return response()->json(['data' => $data]);
     }
 
     /**
@@ -46,12 +73,16 @@ class ReportController extends Controller
             'month' => ['nullable', 'integer', 'between:0,12'],
             'year' => ['nullable', 'integer', 'between:2020,2035'],
             'owner_id' => ['nullable', 'uuid'],
+            'property_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         $data = $this->reportService->getOwnersReport(
             isset($validated['month']) ? (int) $validated['month'] : null,
             isset($validated['year']) ? (int) $validated['year'] : null,
-            $validated['owner_id'] ?? null
+            $validated['owner_id'] ?? null,
+            $validated['property_id'] ?? null,
+            $validated['search'] ?? null
         );
 
         return response()->json(['data' => $data]);
@@ -67,13 +98,15 @@ class ReportController extends Controller
             'year' => ['nullable', 'integer', 'between:2020,2035'],
             'owner_id' => ['nullable', 'uuid'],
             'property_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         $data = $this->reportService->getUncollectedReport(
             isset($validated['month']) ? (int) $validated['month'] : null,
             isset($validated['year']) ? (int) $validated['year'] : null,
             $validated['owner_id'] ?? null,
-            $validated['property_id'] ?? null
+            $validated['property_id'] ?? null,
+            $validated['search'] ?? null
         );
 
         return response()->json(['data' => $data]);
@@ -89,41 +122,51 @@ class ReportController extends Controller
             'year' => ['nullable', 'integer', 'between:2020,2035'],
             'owner_id' => ['nullable', 'uuid'],
             'property_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         $data = $this->reportService->getCollectedReport(
             isset($validated['month']) ? (int) $validated['month'] : null,
             isset($validated['year']) ? (int) $validated['year'] : null,
             $validated['owner_id'] ?? null,
-            $validated['property_id'] ?? null
+            $validated['property_id'] ?? null,
+            $validated['search'] ?? null
         );
 
         return response()->json(['data' => $data]);
     }
 
     /**
-     * Export financial report to PDF or Excel.
+     * Export financial or kosan report to PDF or Excel.
      */
     public function export(Request $request): Response|BinaryFileResponse
     {
         $validated = $request->validate([
             'format' => ['required', 'string', 'in:pdf,excel,xlsx'],
-            'month' => ['nullable', 'integer', 'between:1,12'],
+            'type' => ['nullable', 'string', 'in:cashflow,properties,owners,uncollected,collected'],
+            'month' => ['nullable', 'integer', 'between:0,12'],
             'year' => ['nullable', 'integer', 'between:2020,2035'],
+            'property_id' => ['nullable', 'uuid'],
+            'owner_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         $month = isset($validated['month']) ? (int) $validated['month'] : null;
         $year = isset($validated['year']) ? (int) $validated['year'] : null;
         $format = $validated['format'];
+        $type = $validated['type'] ?? 'cashflow';
+        $propertyId = $validated['property_id'] ?? null;
+        $ownerId = $validated['owner_id'] ?? null;
+        $search = $validated['search'] ?? null;
 
         if ($format === 'excel' || $format === 'xlsx') {
-            return $this->reportService->exportExcel($month, $year);
+            return $this->reportService->exportExcel($month, $year, $type, $propertyId, $ownerId, $search);
         }
 
-        $pdf = $this->reportService->exportPdf($month, $year);
-        $periodSlug = ($month ? "{$month}-" : '') . ($year ?? date('Y'));
-        $filename = "laporan-keuangan-kos-{$periodSlug}.pdf";
+        $pdf = $this->reportService->exportPdf($month, $year, $type, $propertyId, $ownerId, $search);
+        $periodSlug = ($month !== null && $month > 0 ? "{$month}-" : '') . ($year ?? date('Y'));
+        $prefix = $type === 'properties' ? 'laporan-kosan' : ($type === 'cashflow' ? 'laporan-keuangan-kos' : "laporan-{$type}");
 
-        return $pdf->download($filename);
+        return $pdf->download("{$prefix}-{$periodSlug}.pdf");
     }
 }

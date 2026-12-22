@@ -6,6 +6,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\PublicComplaint;
 use App\Repositories\Contracts\PublicComplaintRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class PublicComplaintRepository implements PublicComplaintRepositoryInterface
@@ -27,12 +28,12 @@ class PublicComplaintRepository implements PublicComplaintRepositoryInterface
         }
 
         if (!empty($filters['search'])) {
-            $search = $filters['search'];
+            $search = trim((string) $filters['search']);
             $query->where(function ($q) use ($search) {
                 $q->where('reporter_name', 'like', "%{$search}%")
                   ->orWhere('reporter_phone', 'like', "%{$search}%")
-                  ->orWhere('room_number', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                  ->orWhere('description', 'like', "%{$search}%")
+                  ->orWhere(fn ($dq) => DoorSearch::applyColumnConstraint($dq, 'room_number', $search));
             });
         }
 

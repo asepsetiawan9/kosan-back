@@ -6,6 +6,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Booking;
 use App\Repositories\Contracts\BookingRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -18,7 +19,7 @@ class BookingRepository implements BookingRepositoryInterface
 
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Booking::with(['room.images', 'room.facilities', 'negotiations'])
+        $query = Booking::with(['room.images', 'room.facilities', 'room.property', 'negotiations'])
             ->orderBy('created_at', 'desc');
 
         if (!empty($filters['status'])) {
@@ -30,11 +31,13 @@ class BookingRepository implements BookingRepositoryInterface
         }
 
         if (!empty($filters['search'])) {
-            $search = '%' . $filters['search'] . '%';
-            $query->where(function ($q) use ($search) {
+            $rawSearch = trim((string) $filters['search']);
+            $search = '%' . $rawSearch . '%';
+            $query->where(function ($q) use ($search, $rawSearch) {
                 $q->where('name', 'like', $search)
                     ->orWhere('phone', 'like', $search)
-                    ->orWhere('email', 'like', $search);
+                    ->orWhere('email', 'like', $search)
+                    ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $rawSearch, includeProperty: true));
             });
         }
 

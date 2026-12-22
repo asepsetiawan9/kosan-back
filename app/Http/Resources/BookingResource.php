@@ -47,6 +47,10 @@ class BookingResource extends JsonResource
                     'base_price' => (float) $this->room->base_price,
                     'status' => $this->room->status,
                     'primary_image' => $this->room->primaryImage?->image_path,
+                    'property' => $this->room->relationLoaded('property') && $this->room->property ? [
+                        'id' => $this->room->property->id,
+                        'name' => $this->room->property->name,
+                    ] : null,
                 ];
             }),
             'negotiations' => $this->whenLoaded('negotiations', function () {

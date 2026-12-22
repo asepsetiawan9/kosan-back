@@ -54,7 +54,7 @@ class BillingController extends Controller
             $invoice = Invoice::find($validated['invoice_id']);
         } else {
             $invoice = $tenancy->invoices()
-                ->whereIn('status', ['belum_bayar', 'sebagian_dibayar', 'lewat_jatuh_tempo', 'menunggu_verifikasi'])
+                ->whereIn('status', ['belum_bayar', 'sebagian_dibayar', 'terlambat', 'lewat_jatuh_tempo', 'menunggu_verifikasi'])
                 ->orderBy('due_date', 'asc')
                 ->first();
         }
@@ -125,7 +125,7 @@ class BillingController extends Controller
 
         foreach ($tenancies as $tenancy) {
             $invoice = $tenancy->invoices
-                ->whereIn('status', ['belum_bayar', 'sebagian_dibayar', 'lewat_jatuh_tempo', 'menunggu_verifikasi'])
+                ->whereIn('status', ['belum_bayar', 'sebagian_dibayar', 'terlambat', 'lewat_jatuh_tempo', 'menunggu_verifikasi'])
                 ->sortBy('due_date')
                 ->first();
 
@@ -171,7 +171,7 @@ class BillingController extends Controller
 
     public function history(Request $request): JsonResponse
     {
-        $filters = $request->only(['tenancy_id', 'template_id', 'channel']);
+        $filters = $request->only(['tenancy_id', 'template_id', 'channel', 'search']);
         $perPage = (int) $request->get('per_page', 15);
         $history = $this->billingService->getHistory($filters, $perPage);
 

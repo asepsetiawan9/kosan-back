@@ -6,13 +6,14 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Tenancy;
 use App\Repositories\Contracts\TenancyRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class TenancyRepository implements TenancyRepositoryInterface
 {
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Tenancy::with(['room', 'invoices', 'user']);
+        $query = Tenancy::with(['room.property', 'room.owner', 'invoices', 'user']);
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -22,12 +23,19 @@ class TenancyRepository implements TenancyRepositoryInterface
             $query->where('room_id', $filters['room_id']);
         }
 
+        if (!empty($filters['property_id'])) {
+            $propertyId = $filters['property_id'];
+            $query->whereHas('room', fn ($rq) => $rq->where('property_id', $propertyId));
+        }
+
         if (!empty($filters['search'])) {
-            $search = $filters['search'];
+            $search = trim((string) $filters['search']);
             $query->where(function ($q) use ($search) {
                 $q->where('tenant_name', 'like', "%{$search}%")
                     ->orWhere('tenant_phone', 'like', "%{$search}%")
-                    ->orWhere('tenant_email', 'like', "%{$search}%");
+                    ->orWhere('tenant_email', 'like', "%{$search}%")
+                    ->orWhere('tenant_nik', 'like', "%{$search}%")
+                    ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
             });
         }
 

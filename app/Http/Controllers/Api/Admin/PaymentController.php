@@ -29,7 +29,7 @@ class PaymentController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $filters = $request->only(['status', 'method', 'invoice_id', 'search']);
+        $filters = $request->only(['status', 'method', 'source', 'is_duplicate_suspect', 'invoice_id', 'property_id', 'search']);
         $perPage = (int) $request->input('per_page', 15);
 
         $payments = $this->paymentRepository->getPaginated($filters, $perPage);

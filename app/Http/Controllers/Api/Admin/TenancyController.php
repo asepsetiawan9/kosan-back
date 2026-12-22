@@ -24,7 +24,7 @@ class TenancyController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $filters = $request->only(['status', 'room_id', 'search']);
+        $filters = $request->only(['status', 'room_id', 'property_id', 'search']);
         $tenancies = $this->tenancyService->getPaginatedTenancies($filters, (int) $request->get('per_page', 15));
 
         return TenancyResource::collection($tenancies);

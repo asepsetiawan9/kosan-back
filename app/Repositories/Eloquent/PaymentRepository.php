@@ -6,6 +6,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Payment;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
+use App\Support\DoorSearch;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -14,7 +15,7 @@ class PaymentRepository implements PaymentRepositoryInterface
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $query = Payment::query()->with([
-            'invoice.tenancy.room',
+            'invoice.tenancy.room.property',
             'invoice.tenancy.user',
             'verifier',
         ])->latest();
@@ -39,8 +40,13 @@ class PaymentRepository implements PaymentRepositoryInterface
             $query->where('invoice_id', $filters['invoice_id']);
         }
 
+        if (!empty($filters['property_id'])) {
+            $propertyId = $filters['property_id'];
+            $query->whereHas('invoice.tenancy.room', fn ($rq) => $rq->where('property_id', $propertyId));
+        }
+
         if (!empty($filters['search'])) {
-            $search = (string) $filters['search'];
+            $search = trim((string) $filters['search']);
             $query->where(function ($q) use ($search) {
                 $q->where('gateway_transaction_id', 'like', "%{$search}%")
                     ->orWhere('proof_sha256', 'like', "%{$search}%")
@@ -48,7 +54,8 @@ class PaymentRepository implements PaymentRepositoryInterface
                         $iq->where('invoice_number', 'like', "%{$search}%")
                             ->orWhereHas('tenancy', function ($tq) use ($search) {
                                 $tq->where('tenant_name', 'like', "%{$search}%")
-                                    ->orWhere('tenant_phone', 'like', "%{$search}%");
+                                    ->orWhere('tenant_phone', 'like', "%{$search}%")
+                                    ->orWhereHas('room', fn ($rq) => DoorSearch::applyRoomConstraint($rq, $search, includeProperty: true));
                             });
                     });
             });

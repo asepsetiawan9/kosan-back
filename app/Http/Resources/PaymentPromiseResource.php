@@ -39,6 +39,10 @@ class PaymentPromiseResource extends JsonResource
                         'id' => $this->tenancy->room->id,
                         'room_number' => $this->tenancy->room->room_number,
                         'name' => $this->tenancy->room->name,
+                        'property' => $this->tenancy->room->relationLoaded('property') && $this->tenancy->room->property ? [
+                            'id' => $this->tenancy->room->property->id,
+                            'name' => $this->tenancy->room->property->name,
+                        ] : null,
                     ] : null,
                 ] : null;
             }),

@@ -68,9 +68,14 @@ class PaymentResource extends JsonResource
                         'tenant_email' => $this->invoice->tenancy->tenant_email,
                         'room' => $this->invoice->tenancy->room ? [
                             'id' => $this->invoice->tenancy->room->id,
+                            'property_id' => $this->invoice->tenancy->room->property_id,
                             'room_number' => $this->invoice->tenancy->room->room_number,
                             'name' => $this->invoice->tenancy->room->name,
                             'type' => $this->invoice->tenancy->room->type,
+                            'property' => $this->invoice->tenancy->room->relationLoaded('property') && $this->invoice->tenancy->room->property ? [
+                                'id' => $this->invoice->tenancy->room->property->id,
+                                'name' => $this->invoice->tenancy->room->property->name,
+                            ] : null,
                         ] : null,
                     ] : null,
                 ];
