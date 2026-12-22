@@ -59,7 +59,11 @@ class InvoiceController extends Controller
 
     public function updateStatus(UpdateInvoiceStatusRequest $request, string $id): JsonResponse
     {
-        $invoice = $this->invoiceService->updateStatus($id, $request->validated('status'));
+        $invoice = $this->invoiceService->updateStatus(
+            $id,
+            $request->validated('status'),
+            $request->user()?->id ? (string) $request->user()->id : null
+        );
 
         return response()->json([
             'message' => 'Status tagihan berhasil diperbarui.',

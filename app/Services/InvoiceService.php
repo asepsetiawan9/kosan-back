@@ -114,7 +114,7 @@ class InvoiceService
         return $this->invoiceRepository->update($invoice, $updateData, $items);
     }
 
-    public function updateStatus(string $id, string $status): Invoice
+    public function updateStatus(string $id, string $status, ?string $verifiedBy = null): Invoice
     {
         $invoice = $this->getInvoiceById($id);
 
@@ -131,7 +131,7 @@ class InvoiceService
             throw ValidationException::withMessages(['status' => ['Status tagihan tidak valid.']]);
         }
 
-        return $this->invoiceRepository->updateStatus($invoice, $status);
+        return $this->invoiceRepository->updateStatus($invoice, $status, $verifiedBy);
     }
 
     public function deleteInvoice(string $id): bool

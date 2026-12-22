@@ -6,6 +6,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Payment;
 use App\Models\PaymentPromise;
 use App\Repositories\Contracts\InvoiceRepositoryInterface;
 use App\Support\DoorSearch;
@@ -61,7 +62,7 @@ class InvoiceRepository implements InvoiceRepositoryInterface
 
     public function findById(string $id): ?Invoice
     {
-        return Invoice::with(['tenancy.room.owner', 'items', 'activePromise', 'paymentPromises'])->find($id);
+        return Invoice::with(['tenancy.room.property', 'tenancy.room.owner', 'items', 'activePromise', 'paymentPromises', 'payments.verifier'])->find($id);
     }
 
     public function create(array $data, array $items = []): Invoice
@@ -109,16 +110,51 @@ class InvoiceRepository implements InvoiceRepositoryInterface
         });
     }
 
-    public function updateStatus(Invoice $invoice, string $status): Invoice
+    public function updateStatus(Invoice $invoice, string $status, ?string $verifiedBy = null): Invoice
     {
-        $data = ['status' => $status];
-        if ($status === 'lunas') {
-            $data['paid_amount'] = $invoice->total_amount;
-            $invoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
-        }
+        return DB::transaction(function () use ($invoice, $status, $verifiedBy) {
+            $lockedInvoice = Invoice::query()->lockForUpdate()->find($invoice->id) ?? $invoice;
+            $data = ['status' => $status];
 
-        $invoice->update($data);
-        return $invoice->fresh(['items', 'tenancy.room.owner', 'activePromise', 'paymentPromises']);
+            if ($status === 'lunas') {
+                $remaining = max(0.0, (float) $lockedInvoice->total_amount - (float) $lockedInvoice->paid_amount);
+                if ($remaining > 0.0) {
+                    Payment::create([
+                        'invoice_id' => $lockedInvoice->id,
+                        'amount' => $remaining,
+                        'method' => 'manual_transfer',
+                        'source' => 'manual_admin',
+                        'status' => 'success',
+                        'verified_at' => now(),
+                        'verified_by' => $verifiedBy,
+                        'notes' => 'Ditandai lunas oleh admin pengelola.',
+                    ]);
+                }
+
+                $data['paid_amount'] = $lockedInvoice->total_amount;
+                $lockedInvoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
+            } elseif ($status === 'belum_bayar') {
+                $manualPayments = Payment::where('invoice_id', $lockedInvoice->id)
+                    ->where('source', 'manual_admin')
+                    ->get();
+                if ($manualPayments->isNotEmpty()) {
+                    foreach ($manualPayments as $manualPayment) {
+                        $manualPayment->delete();
+                    }
+                }
+                $remainingSuccess = (float) Payment::where('invoice_id', $lockedInvoice->id)
+                    ->where('status', 'success')
+                    ->sum('amount');
+                $data['paid_amount'] = $remainingSuccess;
+                if ($remainingSuccess > 0.0 && $remainingSuccess < (float) $lockedInvoice->total_amount) {
+                    $data['status'] = 'sebagian_dibayar';
+                }
+            }
+
+            $lockedInvoice->update($data);
+
+            return $lockedInvoice->fresh(['items', 'tenancy.room.property', 'tenancy.room.owner', 'activePromise', 'paymentPromises', 'payments.verifier']);
+        });
     }
 
     public function delete(Invoice $invoice): bool

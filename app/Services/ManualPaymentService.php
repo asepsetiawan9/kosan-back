@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
+use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -111,6 +112,7 @@ class ManualPaymentService
 
                 if ($newPaidAmount >= (float) $invoice->total_amount) {
                     $invoice->status = 'lunas';
+                    $invoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
                 } else {
                     $invoice->status = 'sebagian_dibayar';
                 }
@@ -148,6 +150,89 @@ class ManualPaymentService
             }
 
             return $payment->fresh(['invoice', 'verifier']);
+        });
+    }
+
+    /**
+     * Record a manual/cash/WA payment directly by admin into payment history.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function recordAdminPayment(array $data, User $admin, ?UploadedFile $proofFile = null): Payment
+    {
+        $amount = (float) ($data['amount'] ?? 0);
+        if ($amount <= 0) {
+            throw new InvalidArgumentException('Nominal pembayaran harus lebih besar dari 0.');
+        }
+
+        return DB::transaction(function () use ($data, $admin, $proofFile, $amount) {
+            $invoice = Invoice::query()->lockForUpdate()->find($data['invoice_id']);
+            if (!$invoice) {
+                throw new InvalidArgumentException('Tagihan tidak ditemukan.');
+            }
+
+            if ($invoice->status === 'lunas' || $invoice->status === 'dibatalkan') {
+                throw new InvalidArgumentException('Tagihan sudah berstatus ' . strtoupper($invoice->status) . ' dan tidak dapat menerima pembayaran baru.');
+            }
+
+            $remaining = max(0.0, (float) $invoice->total_amount - (float) $invoice->paid_amount);
+            if ($remaining <= 0) {
+                throw new InvalidArgumentException('Sisa tagihan sudah Rp 0.');
+            }
+
+            if ($amount > $remaining) {
+                throw new InvalidArgumentException(
+                    'Nominal pembayaran melebihi sisa tagihan sebesar Rp ' . number_format($remaining, 0, ',', '.') . '.'
+                );
+            }
+
+            $proofPath = null;
+            $proofMime = null;
+            $proofSize = null;
+            $proofSha256 = null;
+            $isDuplicate = false;
+
+            if ($proofFile) {
+                $proofSha256 = hash_file('sha256', $proofFile->getRealPath()) ?: null;
+                $isDuplicate = $proofSha256 !== null && $this->paymentRepository->findByProofSha256($proofSha256) !== null;
+                $proofMime = $proofFile->getClientMimeType();
+                $proofSize = $proofFile->getSize();
+                $extension = $proofFile->getClientOriginalExtension() ?: 'jpg';
+                $filename = 'proof_' . (string) Str::uuid() . '.' . $extension;
+                $proofPath = $proofFile->storeAs('private/payment_proofs', $filename);
+            }
+
+            $verifiedAt = !empty($data['paid_at'])
+                ? Carbon::parse((string) $data['paid_at'])->setTimeFrom(now())
+                : now();
+
+            $payment = $this->paymentRepository->create([
+                'invoice_id' => $invoice->id,
+                'amount' => $amount,
+                'method' => $data['method'] ?? 'manual_transfer',
+                'source' => $data['source'] ?? 'manual_admin',
+                'proof_file' => $proofPath,
+                'proof_mime' => $proofMime,
+                'proof_size' => $proofSize,
+                'proof_sha256' => $proofSha256,
+                'is_duplicate_suspect' => $isDuplicate,
+                'status' => 'success',
+                'verified_at' => $verifiedAt,
+                'verified_by' => $admin->id,
+                'notes' => !empty($data['notes']) ? trim((string) $data['notes']) : 'Dicatat langsung oleh admin pengelola.',
+            ]);
+
+            $newPaidAmount = (float) $invoice->paid_amount + $amount;
+            $invoice->paid_amount = $newPaidAmount;
+            if ($newPaidAmount >= (float) $invoice->total_amount) {
+                $invoice->status = 'lunas';
+                $invoice->paymentPromises()->where('status', 'aktif')->update(['status' => 'ditepati']);
+            } else {
+                $invoice->status = 'sebagian_dibayar';
+            }
+            $invoice->save();
+
+            return $payment->fresh(['invoice.tenancy.room.property', 'verifier']);
         });
     }
 

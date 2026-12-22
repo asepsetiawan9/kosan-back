@@ -25,6 +25,23 @@ class TenantPaymentController extends Controller
     ) {}
 
     /**
+     * List authenticated tenant's own payment history across all invoices.
+     */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $userId = (string) $request->user()->id;
+        $filters = $request->only(['status', 'search']);
+        $perPage = (int) $request->input('per_page', 15);
+
+        $payments = $this->paymentRepository->getPaginatedForTenant($userId, $filters, $perPage);
+        $summary = $this->paymentRepository->getTenantSummary($userId);
+
+        return PaymentResource::collection($payments)->additional([
+            'summary' => $summary,
+        ]);
+    }
+
+    /**
      * Initiate online payment gateway transaction for an invoice.
      */
     public function pay(Request $request, string $id): JsonResponse

@@ -61,6 +61,7 @@ class InvoiceResource extends JsonResource
                     ];
                 });
             }),
+            'payments' => PaymentResource::collection($this->whenLoaded('payments')),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

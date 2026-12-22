@@ -18,6 +18,35 @@ interface PaymentRepositoryInterface
     public function getPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     /**
+     * Get all filtered payments (for export).
+     *
+     * @param array<string, mixed> $filters
+     */
+    public function getFiltered(array $filters = []): Collection;
+
+    /**
+     * Get aggregated summary counts & amounts across filtered payments.
+     *
+     * @param array<string, mixed> $filters
+     * @return array<string, int|float>
+     */
+    public function getSummary(array $filters = []): array;
+
+    /**
+     * Get paginated payments belonging to a tenant user.
+     *
+     * @param array<string, mixed> $filters
+     */
+    public function getPaginatedForTenant(string $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /**
+     * Get aggregated summary counts & amounts for a tenant user.
+     *
+     * @return array<string, int|float>
+     */
+    public function getTenantSummary(string $userId): array;
+
+    /**
      * Find payment by ID.
      */
     public function findById(string $id): ?Payment;

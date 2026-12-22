@@ -116,6 +116,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/invoices/{id}/pay', [TenantPaymentController::class, 'pay']);
         Route::post('/invoices/{id}/manual-pay', [TenantPaymentController::class, 'manualPay']);
         Route::get('/invoices/{id}/payments', [TenantPaymentController::class, 'payments']);
+        Route::get('/payments', [TenantPaymentController::class, 'index']);
 
         // Complaints
         Route::get('/complaints', [TenantComplaintController::class, 'index']);
@@ -204,8 +205,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Payments Management & Verification
         Route::get('/payments', [AdminPaymentController::class, 'index']);
-        Route::get('/payments/{id}', [AdminPaymentController::class, 'show']);
-        Route::patch('/payments/{id}/verify', [AdminPaymentController::class, 'verify']);
+        Route::post('/payments', [AdminPaymentController::class, 'store']);
+        Route::get('/payments/export', [AdminPaymentController::class, 'export']);
+        Route::get('/payments/{id}', [AdminPaymentController::class, 'show'])->whereUuid('id');
+        Route::patch('/payments/{id}/verify', [AdminPaymentController::class, 'verify'])->whereUuid('id');
 
         // Bookings
         Route::get('/bookings', [BookingApprovalController::class, 'index']);

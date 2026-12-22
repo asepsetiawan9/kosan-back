@@ -44,7 +44,15 @@ class TenancyRepository implements TenancyRepositoryInterface
 
     public function findById(string $id): ?Tenancy
     {
-        return Tenancy::with(['room', 'invoices.items', 'user'])->find($id);
+        return Tenancy::with([
+            'room.property',
+            'room.owner',
+            'invoices' => fn ($q) => $q->orderByDesc('period')->orderByDesc('created_at'),
+            'invoices.items',
+            'invoices.activePromise',
+            'invoices.payments.verifier',
+            'user',
+        ])->find($id);
     }
 
     public function create(array $data): Tenancy
